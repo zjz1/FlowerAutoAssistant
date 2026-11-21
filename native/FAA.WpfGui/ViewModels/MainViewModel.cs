@@ -432,12 +432,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _statusFailStreak++;
             if (_statusFailStreak >= 2)
             {
-                // 2026-11-19: 「重试中」只代表继续轮询 HTTP; 托管服务的真正恢复入口是
-                // 「设置 → 重启后端」(服务不可达时保持可用)。外部服务只能等其恢复。
-                SetBadge(Session.OwnsService
-                    ? $"服务不可达, 可在「设置 → 重启后端」恢复 (:{Session.Port})"
-                    : $"服务不可达, 等待外部服务恢复… (:{Session.Port})", UiBrushes.Err);
-                IsServiceConnected = false;   // A3: 连续失败=已断开 → 「关闭服务」入口禁用
+                // 2026-11-21: /api/status 客户端超时但后端仍存活时, 旧文案会误报
+                // 「服务不可达」。先做一次 /api/health 二级复核, 区分“状态接口慢”
+                // 与“服务真的没了”; health 正常时保持连接入口可用并继续轮询。
+                var health = await proxy.GetHealthAsync(ct);
+                bool alive = health.Success && health.Value.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && health.Value.TryGetProperty("service", out var svc)
+                    && svc.ValueKind == System.Text.Json.JsonValueKind.String
+                    && svc.GetString() == "faa";
+                DebugTrace.Log($"status poll health: success={health.Success} alive={alive} err={health.Error}");
+                if (alive)
+                {
+                    SetBadge($"状态接口超时, 服务仍在运行 (:{Session.Port})", UiBrushes.Warn);
+                    IsServiceConnected = true;
+                }
+                else
+                {
+                    // 2026-11-19: 「重试中」只代表继续轮询 HTTP; 托管服务的真正恢复入口是
+                    // 「设置 → 重启后端」(服务不可达时保持可用)。外部服务只能等其恢复。
+                    SetBadge(Session.OwnsService
+                        ? $"服务不可达, 可在「设置 → 重启后端」恢复 (:{Session.Port})"
+                        : $"服务不可达, 等待外部服务恢复… (:{Session.Port})", UiBrushes.Err);
+                    IsServiceConnected = false;   // A3: 连续失败=已断开 → 「关闭服务」入口禁用
+                }
             }
             return;
         }

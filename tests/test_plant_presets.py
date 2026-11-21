@@ -198,6 +198,37 @@ class HarvestDecisionTests(unittest.TestCase):
         self.assertTrue(plant._is_known_fragment("色桃花", {"粉色桃花"}, lib))
         self.assertFalse(plant._is_known_fragment("紫色康乃馨", {"粉色桃花"}, lib))
 
+    def test_count_only_card_does_not_block_harvest(self):
+        """实机 2026-11-21：数量块「60」单独成卡，不得阻断粉色/白色桃花收花。"""
+        blocks = [
+            {"text": "选择花粉颜色", "center": [294, 94],
+             "box": [250, 80, 340, 108]},
+            {"text": "60", "center": [487, 162],
+             "box": [475, 150, 500, 175]},
+            {"text": "粉色桃花", "center": [464, 190],
+             "box": [420, 175, 510, 205]},
+            {"text": "白色桃花", "center": [571, 190],
+             "box": [530, 175, 630, 205]},
+            {"text": "浇水", "center": [1232, 127],
+             "box": [1200, 110, 1260, 145]},
+        ]
+
+        class _FrameEngine:
+            screen_w, screen_h = 1280, 720
+
+            def screenshot(self):
+                return object()
+
+            def ocr_blocks(self, img=None, region_rel=None):
+                return blocks
+
+        with mock.patch.object(plant, "_fine_blocks", return_value=[]):
+            found, unknown = plant._read_pending_pollinations(_FrameEngine())
+        self.assertEqual(found, {"粉色桃花", "白色桃花"})
+        self.assertFalse(unknown)
+        self.assertFalse(plant._looks_like_name("60"))
+        self.assertTrue(plant._looks_like_name("紫色康乃馨"))
+
 
 class PlantTargetGuardTests(unittest.TestCase):
     """实机 2026-11-21：花园已满/肥力不足/无库存时跳过种植，不产生假失败。"""

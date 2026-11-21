@@ -40,6 +40,20 @@ VALID_FLOW = {
 }
 
 
+class SceneRegistryTests(unittest.TestCase):
+    def test_national_garden_is_outdoor_not_home(self):
+        """2026-11-21 用户澄清：国家花园=户外场景，不得命中家园界面。"""
+        path = Path(__file__).resolve().parents[1] / "flows" / "common" / "scenes.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        scenes = data["scenes"]
+        home_conds = scenes["家园界面"]["rule"]["conds"]
+        self.assertTrue(any(
+            c.get("op") == "absent" and "国家花园" in c.get("kws", [])
+            for c in home_conds
+        ))
+        self.assertIn("国家花园", scenes)
+
+
 class FlowStructTests(unittest.TestCase):
     def test_valid_flow_passes(self):
         self.assertEqual(_run({"flow_ok.json": VALID_FLOW}), [])

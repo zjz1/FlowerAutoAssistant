@@ -1306,10 +1306,8 @@ def _read_pending_pollinations(eng: EnginePort) -> tuple[set[str], bool]:
             m = _match_seed_names(texts)
             if m:
                 found |= m
-            else:
-                # 任何一张卡片无法精确匹配（含只剩数量、名称漏读）都按未知处理，
-                # 宁可不收花，也不放过未登记/受保护花种。
-                unknown = True
+            # 纯数字/无中文卡片是数量碎片（如卡片上方的「60」），不参与 unknown，
+            # 否则会把「粉色桃花 + 数量60」误判成未知花种而整次跳过收花。
             for t in texts:
                 if not _looks_like_name(t):
                     continue

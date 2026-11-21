@@ -192,6 +192,8 @@ class _CollectMixin:
         acc_rows: list = []                     # v2.1: 本次调用的跨屏累计行(供 _last_dump/if_collected)
         self._last_dump[label] = acc_rows       # 重置: 本 label 以本次采集为准(防跨次调用残留)
         prev_fp = None
+        prev_desc_fp = None                     # 只含任务描述(不含进度), 用于“无新领取”提前到底
+        prev_no_claim = False
         for round_no in range(1, max_rounds + 1):
             self._check_stop()
             img = self.screenshot()
@@ -260,6 +262,17 @@ class _CollectMixin:
             fp = frozenset((d, p) for d, p, _c in rows) if use_pair else None
             print(f"[领取] {label} 第{round_no}轮小结: 领取 {claimed} 个, 行 {len(rows)}"
                   + (f" (累计 {len(acc_rows)})" if use_pair else ""))
+            # 2026-11-21: 已领取成功后进度可能仍变化(其它模块完成), 只用 (desc,progress)
+            # 指纹会继续空滚到 8 轮。连续两轮“无新领取 + 任务描述集合不变”即判到底。
+            if use_pair:
+                desc_fp = frozenset(d for d, _p, _c in rows)
+                if (prev_desc_fp is not None and prev_no_claim
+                        and claimed == 0 and desc_fp == prev_desc_fp):
+                    print(f"[领取] {label}: 连续两屏任务名一致且无新领取 -> 到底"
+                          f"(共 {round_no} 轮)")
+                    return
+                prev_desc_fp = desc_fp
+                prev_no_claim = claimed == 0
             # 4) 到底判定 / 滑动
             if not swipe:
                 return

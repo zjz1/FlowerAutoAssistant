@@ -82,15 +82,18 @@ def open_friend_list(eng: EnginePort):
         #   (用户 2026-10-20 指出)。于是最需要清弹窗的场景反而永远不进 escape —— 日志里大量
         #   「点「社交」后未见社交面板(点击被吞)」而 `[弹窗] 社交不可读` 只有寥寥几次, 即此。
         # 现改为**先判是否存在弹窗**: 有 -> 关掉再继续; 没有再走旧「不可读」兜底(面板/其它遮挡)。
-        if in_garden(eng, img, quiet=True):
+        in_g = in_garden(eng, img, quiet=True)
+        if in_g:
             if eng.has_reward_popup(img):
                 print("  [列表] 花园画面存在半透明奖励弹窗(社交可读但点击会被吞) -> 先关闭")
                 dismiss_reward_popup(eng, img)
                 img = eng.screenshot()
+                in_g = in_garden(eng, img, quiet=True)
             elif has_social(eng, img=img) is None:
                 # 兜底: 底栏小裁片确实读不到「社交」(彩底压分/横幅类遮挡) -> 清弹层链
                 escape_overlay(eng)
                 img = eng.screenshot()
+                in_g = in_garden(eng, img, quiet=True)
         if in_list(eng, img, quiet=True):
             print("  [列表] 已在好友列表")
             eng.set_scene("好友列表")
@@ -102,7 +105,7 @@ def open_friend_list(eng: EnginePort):
         pt = _panel_friend_pt(eng, img) if panel_may_open else None
         if pt is None:
             # 2026-10-24(P2-5④): 重试循环内场景判定静默, 由下面的「在XX点社交 / 场景未知」行保留结论
-            in_g = in_garden(eng, img, quiet=True)
+            # 2026-11-21: 复用本轮已算出的 in_g(弹窗清理后已刷新), 不再重复判一次花园。
             if social_usable(eng, img, quiet=True) or in_g:
                 # 自己家园/好友花园按钮一致(用户 2026-10-05), 统一处理:
                 # 点-验-重试(2026-10-04 引入): 「社交」点击常被吞/被气泡遮挡 —— 点击后必须在

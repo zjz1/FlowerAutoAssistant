@@ -134,6 +134,10 @@ public sealed class FaaProxy
     public Task<ProxyResult<StatusSnapshot>> GetStatusAsync(CancellationToken ct = default)
         => GetAsync<StatusSnapshot>("api/status", ct);
 
+    /// <summary>GET /api/health —— 服务存活握手；用于状态接口超时但服务仍在时的二级复核。</summary>
+    public Task<ProxyResult<System.Text.Json.JsonElement>> GetHealthAsync(CancellationToken ct = default)
+        => GetAsync<System.Text.Json.JsonElement>("api/health", ct);
+
     /// <summary>GET /api/flows —— 流程清单(webui.py 492 行)。</summary>
     public Task<ProxyResult<FlowList>> GetFlowsAsync(CancellationToken ct = default)
         => GetAsync<FlowList>("api/flows", ct);
