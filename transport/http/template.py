@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
+from diagnostics.redact import redact_text
+
+
 class TemplateRoutes:
     def _tplt_init(self):
         """复用主界面已连引擎截图, 返回 jpeg + 尺寸。未连接则提示先到主界面连接。"""
@@ -128,7 +131,9 @@ class TemplateRoutes:
                 with _ANNOT_FILE.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
         except Exception as e:
-            return self._send_json({"error": f"记录标注失败: {e}"}, 500)
+            # P4: OSError 消息内嵌 repr(ANNOT_FILE 绝对路径), 脱敏后再回。
+            return self._send_json(
+                {"error": f"记录标注失败: {redact_text(str(e))}"}, 500)
         log_append(f"[tpltool] 接收标注 #{record['annotation_id']} "
                    f"矩形{len(record['rects'])}, 重点笔画{len(record['strokes'])}, 描边轮廓{len(record['contours'])}")
         return self._send_json({"ok": True, "annotation_id": record["annotation_id"]})

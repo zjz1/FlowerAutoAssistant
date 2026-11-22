@@ -4,6 +4,12 @@
 > 作为 Stage 1 提取应用服务、后续 golden test 的对照基线。
 > 原则：**本文件只描述现状，不定义新行为**；任何字段变更必须先改本文件与测试。
 >
+> 机器可读镜像：`transport/http/contracts.py`（2026-11-23 平台硬化 P1）——34 端点的
+> 请求/响应 `typing.TypedDict` + 端点清单/信封常量钉子；纯 stdlib、不导入 engine/app、
+> 不参与运行时，只被 `tests/test_api_contract_golden.py` 导入作 golden 断言事实源。
+> 字段变更（新增/删除/改名/类型变化）必须**先**改本文件与该测试，再改 contracts.py
+> （三处同步，缺一即契约漂移）；错误码语义与 SSE 事件名同受此约束。
+>
 > 服务本质：本地 HTTP 服务，不是“网页专属后端”。浏览器 / pywebview / WPF
 > 都是它的客户端；CLI `main.py` 直连引擎，不走 HTTP。
 
@@ -13,6 +19,11 @@
 |---|---|
 | 默认地址 | `http://127.0.0.1:8765` |
 | 内容类型 | JSON 响应 `application/json`；页面 HTML；SSE `text/event-stream` |
+| 请求体上限 | POST body 超过 1MB → `413 {"error":"请求体过大(上限 1MB)"}` |
+| 畸形 JSON | POST **非空** body 解析失败（非 UTF-8 / 非法 JSON 语法）→ `400 {"error":"请求体不是合法 JSON: …"}`（2026-11-23 P3 起）；空 body 与读体 I/O 失败 → 按 `{}` 处理（既有语义不变） |
+| Content-Type | POST 显式非 JSON 类型（如 `text/plain`）→ `415 {"error":"unsupported media type"}`（2026-11-23 P3 起）；缺省无头与 `application/json`（含 `; charset=…` 参数 / 大小写变体）放行，现有客户端不受影响 |
+| POST 判定顺序 | Host 403 → Origin 403 → 405（POST 白名单外路径）→ 415 → 413 → 路由处理 |
+| 错误文案脱敏 | 兜底 `500 {"error": …}` 的异常文案经 `diagnostics.redact_text` 脱敏（2026-11-23 P4 起，异常内嵌的本机绝对路径不回给客户端）；状态码与信封形状不变 |
 | 认证 | 无（仅绑定本机回环） |
 | 成功 | 绝大多数为 `{"ok": true}` 或业务对象 |
 | 失败 | `{"error": "..."}` + 4xx/5xx；未连接常带 `"status": {...}` |
@@ -231,6 +242,15 @@ bool 键仅接受 JSON 布尔值 `true/false`（字符串 `"false"` 也返回 `4
 | `frame` | 仅 `frames=1`；引擎 last_frame 指纹变化才推 | `{"jpeg": "...", "w": W, "h": H}` |
 | 心跳 | 每 15s | 注释行 `: ping` |
 
+SSE 时序语义（现状钉子，由 `tests/test_sse_timing.py` 固化）：
+
+1. 连接建立 → 立即首推 `status` 首帧（与 `GET /api/status` 同形）+ `log` 会话回放（游标 0 起步回放会话缓冲）；
+2. `log` / `failures` 增量按 0.8s 轮询、有变化才推；`status` 按 1.5s 变化才推；
+3. 心跳每 15s 一条 `: ping` 注释行；
+4. 客户端断开：handler 线程经 `_sse_send` 写失败退出（断开后首次写仍可能成功，第二次写失败即退出）；
+5. 重连：新连接游标 0 起步回放会话缓冲；增量续读由客户端按 `GET /api/log?after=<next>` 完成；
+6. 契约**没有 `end` 事件**，不新增；所有事件名 ⊆ 上表四类。
+
 ## 6. 失败清单与截图缓存
 
 ### GET `/api/failures?after=N`
@@ -324,9 +344,42 @@ bool 键仅接受 JSON 布尔值 `true/false`（字符串 `"false"` 也返回 `4
 
 客户端接入顺序：探测（faa/other/free）→ free 则拉起 → 等 `/api/health` 就绪 → 订阅 `/api/stream`。
 
-## 11. 待办（Stage 0 后续批次）
+## 11. 契约测试（2026-11-23 平台硬化 P1–P5 落地后现状）
 
-- 用 golden test 固化每个端点的字段集合与错误码；
-- 把本清单拆成机器可读的 `contracts.py`（DTO/TypedDict）；
-- 补充 SSE 事件时序测试；
-- 在 `check_project --with-tests` 中运行契约测试。
+Stage 0 建立时的四项待办（端点 golden test / 机器可读 `contracts.py` / SSE 时序测试 /
+接入 `check_project --with-tests`）已全部落地，现状如下。
+
+### 11.1 覆盖矩阵（34/34 端点）
+
+- 执行方式三类：临时 server（`127.0.0.1:0` 系统分配端口，绝不绑 8765）·
+  子进程（仅 `POST /api/shutdown`，绝不在测试进程内调用）· handler/服务层直调；
+- 成功路径只锁字段名集合与类型（键面来自 `contracts.py` TypedDict），不锁时间、路径、计数等动态值；
+- 错误码按端点实际能力覆盖：400 / 403 / 404 / 405 / 409 / 413 / 415 / 500 / 502 / 503；
+- 矩阵明细见 `tests/test_api_contract_golden.py` 各测试类，以及各批次 REPORT 与最终 DECISION.md。
+
+### 11.2 平台契约测试入口（一条命令）
+
+```bash
+# 全量离线测试（= 合并闸门 --with-tests 的测试执行体）
+python -m unittest discover -s tests -t .
+# 平台契约专项（硬化批次测试面：P1 golden + P2 日志/SSE + P3 边界 + P4 脱敏）
+python -m unittest tests.test_api_contract_golden tests.test_sse_timing \
+    tests.test_config_write_concurrency tests.test_http_handler \
+    tests.test_log_service tests.test_redact_privacy -v
+```
+
+闸门接入方式：`tools/check_project.py:894-898` 以
+`sys.executable -m unittest discover -s tests -t .`（cwd = 仓库根）执行 `--with-tests`；
+`tests/test_*.py` 新文件按 unittest discover 默认 pattern（`test*.py`）**自动纳入，无需改闸门**。
+
+### 11.3 平台硬化测试清单
+
+| 文件 | 批次 | 覆盖 |
+|---|---|---|
+| `transport/http/contracts.py` | P1 | 34 端点 TypedDict + 端点清单/信封常量钉子（纯 stdlib，不参与运行时，只被测试导入） |
+| `tests/test_api_contract_golden.py` | P1 | 34 端点 golden：成功键面 + 错误码 + 横切行为（403/404/405/413/信封头）+ shutdown 子进程 |
+| `tests/test_log_service.py`（扩展） | P2 | 游标边界 / 无重复无丢失 / 并发订阅者 / 慢消费者 / 100MB 落盘上限 |
+| `tests/test_sse_timing.py` | P2 | SSE 时序：首帧 / 增量 / 静默不重推 / 断开清理 / 重连 / 心跳 15s / 无 end 事件 |
+| `tests/test_http_handler.py`（扩展） | P3 | 畸形 JSON 400 / 415 / 405>415 顺序 / 缺省 Content-Type 兼容现状钉子 |
+| `tests/test_config_write_concurrency.py` | P3 | 并发 set_config 不丢键 / 失败不写半文件（经 `update_config` 公共入口测原子写） |
+| `tests/test_redact_privacy.py` | P4 | 脱敏形态矩阵 / 访问日志 / 500 兜底 / 诊断包泄露回归（全合成 fixture） |

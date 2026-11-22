@@ -5246,3 +5246,15 @@ R5 自述与内容一致、**R6 `files/` 整文件**（diff 仅作 evidence）�
 - **配置/CLI**：启动模块 ⚙ 新增「应用包名」「启动 Activity（可选）」；`main.py` 支持 `--app-package` / `--app-activity` 覆盖；示例配置与 WPF `SetConfigKeys` 同步。
 - **兼容**：包名为空 → 跳过并保持旧行为（手动开游戏）；已在前台 → 不重复启动；启动失败如实登记但不中止，原更新守卫继续兜底；后续登录/切号/签到不变。
 - **验证见下一轮全量闸门/实机记录**（实现批次自测：`test_launch_app` 6 项、flow/config/webui 契约测试通过）。
+
+## 2026-11-23 · 平台硬化 P1–P5 合并（里程碑 114）
+
+- **P1 契约钉子**：新增 `transport/http/contracts.py`（纯 stdlib TypedDict；34 端点 = 页面 2 + `/api` GET 15 + POST 17）与 `tests/test_api_contract_golden.py`（72 例逐端点断言字段名集合与类型）；端点总数、`_POST_ROUTES` 17、WPF 39 键三处对账一致。
+- **P2 日志与 SSE**：`tests/test_log_service.py` 7→26 例（环形缓冲、全局游标、100MB 封顶、TeeOut 脱敏）；新增 `tests/test_sse_timing.py` 5 例（心跳、增量、缓冲替换不重放）；运行时无改动。
+- **P3 HTTP 边界**：POST 显式非 JSON `Content-Type` → 415、非空畸形 JSON → 400（空 body 仍按 `{}`）；判定顺序 Host 403 → Origin 403 → 405 → 415 → 413 → 路由；`test_http_handler.py` 新增 11 例、`test_config_write_concurrency.py` 4 例（并发 `set_config` 不丢键/不读半写）。
+- **P4 隐私脱敏**：扩展 `diagnostics/redact.py`（JSON/单引号 dict 密钥键、`Authorization: Bearer`、`abc****de` 尾号、普通盘符路径、repr 双反斜杠路径、敏感键整键掩码）；`persist_http` 落盘前脱敏；GET/POST 500 与 `tplt_submit` 异常文案脱敏；`bundle.py` 对流程字符串递归脱敏；新增 `test_redact_privacy.py` 21 例。
+- **P5 文档**：`docs/API_CONTRACT.md` 增补 contracts 镜像说明、§1 请求边界、§5 SSE 时序、§11 契约测试映射。
+- **审阅与合并**：隔离副本按 P1→P5 顺序落位（P4 `base.py` 为 P3+P4 合并最终版），交付文件 SHA256 与 inbox 逐件一致；合并时仅修 `redact.py` docstring 非法转义 `\F` 的 SyntaxWarning（内容与行为不变）。
+- **验证**：全量离线测试 **315 项 OK**；项目闸门 `check_project --with-tests` 全绿（JSON 18/18、步骤 390 处/47 种/未知 0、flow 11、语法 122/122、POST 分派 17 ↔ `_POST_ROUTES` 17、WPF 39 键一致）；唯一 WARN 为既有「dotnet 不在 PATH → 构建硬判降级」。
+- **兼容**：`415` 仅拦显式非 JSON 类型（无 Content-Type 与 `application/json; charset=…` 放行），WebUI/CLI/WPF 现有请求不受影响；未知配置键仍按既有语义静默接受（未改为 400）。
+

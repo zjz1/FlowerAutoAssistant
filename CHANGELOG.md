@@ -6,6 +6,11 @@
 
 ### Added
 
+- 平台硬化 P1–P5（2026-11-23，协作批次 `zcode-20261122-1…5`）：
+  - P1 契约快照：`transport/http/contracts.py`（纯 stdlib TypedDict，34 端点 = GET 17 + POST 17）与 `tests/test_api_contract_golden.py`（72 例逐端点字段名集合/类型断言）。
+  - P2 日志/SSE 回归：`tests/test_log_service.py` 扩至 26 例（环形缓冲/游标/100MB 封顶/TeeOut 脱敏）；新增 `tests/test_sse_timing.py`（5 例：心跳、增量、缓冲替换不重放）。运行时无改动。
+  - P3 HTTP 输入边界：POST 显式非 JSON `Content-Type` → 415，非空畸形 JSON → 400（空 body 仍按 `{}`）；判定顺序 Host 403 → Origin 403 → 405 → 415 → 413 → 路由。`tests/test_http_handler.py` 新增 11 例，新增 `tests/test_config_write_concurrency.py`（4 例并发原子写）。
+  - P4 隐私脱敏：`diagnostics/redact.py` 覆盖 JSON/单引号 dict 密钥键、`Authorization: Bearer`、非纯数字账号尾号、普通盘符与 repr 双反斜杠路径、敏感键整键掩码；`tests/test_redact_privacy.py` 21 例。
 - 启动模块新增 `launch_app` 首步（2026-11-22）：按 `app_package` / `app_activity` 用 MaaFw `post_start_app` 或 adb `monkey`/`am start` 直接打开小花仙，不依赖 OCR 点图标；包名为空保持旧行为（需手动开游戏），已在前台不重复启动。MuMu 首页即可启动后接管，后续更新/登录/切号/签到不变。
   - 配置：启动模块 ⚙ 新增「应用包名」「启动 Activity（可选）」；CLI 支持 `--app-package` / `--app-activity` 覆盖。
 - WPF 新增一级页面「小工具」（2026-11-22）：当前仅「购买种子」工具，UI 从种植模块 ⚙ 迁入；参数运行时选择、不写 config。
@@ -46,6 +51,7 @@
 
 ### Security
 
+- HTTP 访问日志落盘前统一脱敏（2026-11-23 P4）：`persist_http` 修复请求行查询串中的密钥/本机路径原样写入 `data/webui_http_log.txt`；同时 `/api/screen`、`/api/tplt_*` 等 500 异常文案与诊断包 `flows` 字符串统一过 `redact_text`。
 - 本地 HTTP 服务 POST 增加 Origin 白名单：仅允许无 Origin（原生客户端）或 `http://127.0.0.1/localhost/[::1]`，其他来源 403。
 - 日志与诊断统一脱敏：账号尾号、`C:\Users\<name>`、ADB/模拟器安装路径、密钥键值在写入日志前与导出诊断包时替换。
 - 新增 `SECURITY.md` 与 `.github/dependabot.yml`（pip / nuget / actions 每周依赖更新）。
@@ -94,5 +100,6 @@
 
 ### Docs
 
+- `docs/API_CONTRACT.md`（2026-11-23 P5）：补充 contracts.py 机器可读镜像说明、§1 请求边界（400/415/413 与判定顺序）、§5 SSE 心跳/游标时序、§11 契约测试与端点覆盖矩阵。
 - 新增 `docs/RELEASE_PLAN_1.0.md`：1.0 发布准备最终方案（23 项、阶段、门槛）。
 - 新增 `THIRD_PARTY_NOTICES.md` / `ASSETS.md` / `docs/RELEASE_SCAN.md`；README 补充素材与许可说明。

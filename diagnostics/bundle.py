@@ -24,9 +24,12 @@ from .redact import redact_config, redact_text
 
 
 def _scrub_text(text: str, adb: str | None) -> str:
-    """诊断包统一脱敏：正则脱敏 + 程序根目录替换为 <ROOT>（ENV-PATH 等字段）。"""
-    out = redact_text(text, adb)
-    return out.replace(str(ROOT), "<ROOT>")
+    """诊断包统一脱敏：程序根目录替换为 <ROOT>（先做，含异常消息里 repr 双反斜杠
+    形态 —— str(OSError) 内嵌 repr(filename)，正则吃不到该形态），再过 redact_text
+    正则脱敏（用户目录/ADB/密钥/盘符路径）。"""
+    out = str(text).replace(str(ROOT), "<ROOT>")
+    out = out.replace(str(ROOT).replace("\\", "\\\\"), "<ROOT>")
+    return redact_text(out, adb)
 
 
 def _scrub_obj(obj, adb: str | None):
@@ -95,7 +98,10 @@ def export_bundle(out_path: Path, *, log_lines: int = 400) -> Path:
         daily = json.loads((ROOT / "flows" / "daily.json").read_text(encoding="utf-8"))
         flows["daily_modules"] = [m.get("id") for m in (daily.get("modules") or [])]
     except Exception as e:  # noqa: BLE001
+        # P4: error 文案内嵌 repr(绝对路径)，修复前整条进包（公开上传泄露
+        # 程序根目录/用户名）—— 下方统一过 _scrub_obj 脱敏。
         flows["error"] = f"{type(e).__name__}: {e}"
+    flows = _scrub_obj(flows, adb)
 
     readme = (
         "FAA 诊断包（脱敏）\n"

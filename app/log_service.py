@@ -71,8 +71,14 @@ def _persist(text: str) -> None:
 
 
 def persist_http(text: str) -> None:
-    """HTTP 访问日志落盘(独立 100MB 上限; 超限停止写盘并提示一次)。"""
+    """HTTP 访问日志落盘(独立 100MB 上限; 超限停止写盘并提示一次)。
+
+    P4: 落盘前统一 redact_text —— 访问行内嵌请求行(含查询串), 修复前
+    `GET /api/x?api_key=...` 之类密钥/路径原样进 data/webui_http_log.txt
+    (运行日志的 append/TeeOut 早已脱敏, 本函数是唯一未过 redact 的落盘口)。
+    """
     global _http_log_bytes, _http_log_capped
+    text = redact_text(text)
     data = text.encode("utf-8")
     warning = None
     with HTTP_LOG_LOCK:

@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
+from diagnostics.redact import redact_text
 from http.server import BaseHTTPRequestHandler
+
+
+class MalformedBodyError(Exception):
+    """POST body 非空但 JSON 解析失败（P3 硬化：旧实现吞成 {}，把畸形请求
+    伪装成空参请求）。由 do_POST 统一捕获并回 400。"""
+
 
 class HandlerBase(BaseHTTPRequestHandler):
     server_version = "FAA WebUI/1.0"
@@ -22,14 +29,25 @@ class HandlerBase(BaseHTTPRequestHandler):
         self._send_json({"ok": True})
 
     def _read_json(self):
+        """解析 POST body JSON。
+
+        - 空 body（Content-Length 缺失/<=0）→ {}：无参请求既有语义
+          （WPF/webui/脚本客户端的 POST 形态，不变）；
+        - 非 body 读取 I/O 失败 → {}：连接中断不是解析失败，保持旧口径；
+        - 非空 body 解析失败（非 UTF-8 / 非法 JSON 语法）→ MalformedBodyError，
+          由 do_POST 统一回 400（P3：旧行为吞成 {}）。
+        """
         try:
             n = int(self.headers.get("Content-Length", 0))
             if n <= 0:
                 return {}
             raw = self.rfile.read(n)
-            return json.loads(raw.decode("utf-8"))
         except Exception:
             return {}
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            raise MalformedBodyError(f"请求体不是合法 JSON: {e}") from e
 
     def _sse_send(self, event: str, data) -> bool:
         """发送一条 SSE 事件并逐事件 flush。连接断开(客户端关页/网络中断)返回 False,
@@ -63,7 +81,9 @@ class HandlerBase(BaseHTTPRequestHandler):
             self._route()
         except Exception as e:
             try:
-                self._send_json({"error": str(e)}, 500)
+                # P4: 兜底 500 的 str(e) 可能内嵌 repr(绝对路径)(OSError 族),
+                # 脱敏后再回给客户端(错误信息不泄露本机路径)。
+                self._send_json({"error": redact_text(str(e))}, 500)
             except Exception:
                 pass
 
@@ -103,6 +123,22 @@ class HandlerBase(BaseHTTPRequestHandler):
             return False
         return u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1")
 
+    def _content_type_allowed(self) -> bool:
+        """P3: POST 载荷类型校验 —— 显式非 JSON 的 Content-Type 回 415。
+
+        放行:
+          - **缺省（无 Content-Type 头）**：curl / 脚本等原生客户端不发该头
+            （与 Origin 白名单「无 Origin 放行」同口径，不把现有客户端打成 415）；
+          - `application/json` 及带参形式（`application/json; charset=utf-8`，
+            WPF FaaProxy StringContent / webui.html fetch 实发形态）。
+        拒绝: 其它显式媒体类型（text/plain、multipart/* 等）→ 415。
+        GET 不读 body，不校验。
+        """
+        raw = (self.headers.get("Content-Type") or "").strip()
+        if not raw:
+            return True
+        return raw.split(";", 1)[0].strip().lower() == "application/json"
+
     def do_POST(self):
         if not self._host_allowed():
             self._send_json({"error": "host not allowed"}, 403)
@@ -112,6 +148,9 @@ class HandlerBase(BaseHTTPRequestHandler):
             return
         if self.path.split("?", 1)[0] not in _POST_ROUTES:
             self._send_json({"error": "method not allowed"}, 405)
+            return
+        if not self._content_type_allowed():
+            self._send_json({"error": "unsupported media type"}, 415)
             return
         try:
             body_len = int(self.headers.get("Content-Length", 0) or 0)
@@ -123,9 +162,16 @@ class HandlerBase(BaseHTTPRequestHandler):
             return
         try:
             self._route()
+        except MalformedBodyError as e:
+            # P3: 非空 body 解析失败 → 400（旧行为吞成 {} 伪装成空参请求）
+            try:
+                self._send_json({"error": str(e)}, 400)
+            except Exception:
+                pass
         except Exception as e:
             try:
-                self._send_json({"error": str(e)}, 500)
+                # P4: 同 do_GET —— 500 兜底错误文案脱敏。
+                self._send_json({"error": redact_text(str(e))}, 500)
             except Exception:
                 pass
 

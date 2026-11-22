@@ -2,6 +2,7 @@
 """HTTP Handler 拆分基线：路由 mixin 组装、兼容入口、health/ready 契约。"""
 from __future__ import annotations
 
+import http.client
 import json
 import tempfile
 import threading
@@ -10,9 +11,11 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import webui
-from app import engine_service, failcache_service
+from app import engine_service, failcache_service, log_service
+from ocr_engine.engine import _config as engine_config
 from transport.http.base import HandlerBase
 from transport.http.device import DeviceRoutes
 from transport.http.handler import Handler
@@ -292,6 +295,154 @@ class HttpOriginWhitelistTests(unittest.TestCase):
             code, body = self._post("/api/shutdown", {}, origin)
             self.assertEqual(code, 403, origin)
             self.assertEqual(body.get("error"), "origin not allowed")
+
+
+class HttpP3BoundaryTests(unittest.TestCase):
+    """P3 输入边界：畸形 JSON 400 / 显式错误 Content-Type 415（两个缺口修复）+
+    缺省 Content-Type / 空 body 兼容现状 + set_config 校验 400 家族
+    （类型 / 未知种子名 / 越界值 / 未知请求键现状）。
+
+    413/403/405/502/503 现状用例已在 P1 落于 tests/test_api_contract_golden.py
+    （GoldenCrossCuttingTests:887-951、GoldenDeviceTests:565-639），本类不重复。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.port = cls.srv.server_address[1]
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        cls.thread = threading.Thread(target=cls.srv.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        cls.thread.join(timeout=3)
+
+    def setUp(self):
+        # 落盘重定向（test_harvest_allowed_config_validation 同手法）：不写真实
+        # data/config.json 与 data/webui_*_log.txt
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        patcher = mock.patch.object(engine_config, "CONFIG_PATH",
+                                    Path(self._td.name) / "config.json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self._old_log = (log_service.LOG_FILE, log_service.HTTP_LOG_FILE)
+        log_service.LOG_FILE = Path(self._td.name) / "runtime.txt"
+        log_service.HTTP_LOG_FILE = Path(self._td.name) / "http.txt"
+        self.addCleanup(self._restore_log)
+        log_service.reset_history()
+        self.addCleanup(log_service.reset_history)
+
+    def _restore_log(self):
+        log_service.LOG_FILE, log_service.HTTP_LOG_FILE = self._old_log
+
+    def _raw_post(self, path: str, body: bytes | None = None,
+                  content_type: str | None = None) -> tuple[int, dict]:
+        """http.client 裸请求：可控 Content-Type（urllib 会在有 data 时自动补
+        application/x-www-form-urlencoded，无法表达「缺省 Content-Type」形态）。"""
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            headers = {"Content-Type": content_type} if content_type else {}
+            conn.request("POST", path, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:  # noqa: BLE001 —— 非 JSON 响应时保底给出原文
+                payload = {"_raw": raw.decode("utf-8", "replace")}
+            return resp.status, payload
+        finally:
+            conn.close()
+
+    # ---- 缺口 1：非空 body 解析失败 → 400（修复前吞成 {} 回 200） ----
+
+    def test_malformed_json_body_returns_400(self):
+        status, body = self._raw_post("/api/set_config", b'{"plant_flower": true,,}')
+        self.assertEqual(status, 400, body)
+        self.assertIn("error", body)
+        self.assertIn("JSON", body["error"])
+        status, body = self._raw_post("/api/set_mode", b'{"mode": ')
+        self.assertEqual(status, 400, body)
+        self.assertIn("error", body)
+
+    def test_non_utf8_body_returns_400(self):
+        status, body = self._raw_post("/api/set_config", b"\xff\xfe\x00bad-bytes")
+        self.assertEqual(status, 400, body)
+        self.assertIn("error", body)
+
+    # ---- 缺口 2：显式错误 Content-Type → 415（修复前无校验回 200） ----
+
+    def test_wrong_content_type_returns_415(self):
+        for ct in ("text/plain", "multipart/form-data",
+                   "application/x-www-form-urlencoded"):
+            status, body = self._raw_post("/api/set_mode", b'{"mode": "use"}', ct)
+            self.assertEqual(status, 415, ct)
+            self.assertEqual(body, {"error": "unsupported media type"}, ct)
+
+    # ---- 兼容现状：缺省 Content-Type / 空 body / JSON 带参形式不打成 415 ----
+
+    def test_empty_body_without_content_type_still_ok(self):
+        status, body = self._raw_post("/api/set_mode")
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"))
+
+    def test_missing_content_type_still_ok(self):
+        """缺省（无 Content-Type 头）保持兼容 —— WPF FaaProxy/curl 等原生客户端形态。"""
+        status, body = self._raw_post("/api/set_mode", b'{"mode": "test"}')
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"))
+
+    def test_json_content_type_with_params_ok(self):
+        """application/json 带参（WPF StringContent 实发形态）与大小写变体放行。"""
+        for ct in ("application/json", "application/json; charset=utf-8",
+                   "APPLICATION/JSON"):
+            status, body = self._raw_post("/api/set_mode", b'{"mode": "use"}', ct)
+            self.assertEqual(status, 200, (ct, body))
+            self.assertTrue(body.get("ok"))
+
+    def test_405_precedes_415(self):
+        """路由判定（405）先于载荷类型判定：POST 到 GET-only 端点仍回 405。"""
+        status, body = self._raw_post("/api/status", b"{}", "text/plain")
+        self.assertEqual(status, 405)
+        self.assertEqual(body, {"error": "method not allowed"})
+
+    # ---- set_config 校验 400 家族（现状回归：类型/未知种子名/越界值/未知请求键） ----
+
+    def test_plant_count_out_of_range_400(self):
+        for bad in (0, 361, -5, "abc"):
+            data = json.dumps({"plant_count": bad}, ensure_ascii=False).encode("utf-8")
+            status, body = self._raw_post("/api/set_config", data, "application/json")
+            self.assertEqual(status, 400, (bad, body))
+            self.assertIn("种植数量", body.get("error", ""), bad)
+
+    def test_plant_harvest_allowed_non_list_400(self):
+        status, body = self._raw_post(
+            "/api/set_config", '{"plant_harvest_allowed": "白色桃花"}'.encode("utf-8"),
+            "application/json")
+        self.assertEqual(status, 400, body)
+        self.assertIn("字符串数组", body.get("error", ""))
+
+    def test_unknown_seed_name_400(self):
+        status, body = self._raw_post(
+            "/api/set_config", '{"plant_flower_type": "p3不存在花xyz"}'.encode("utf-8"),
+            "application/json")
+        self.assertEqual(status, 400, body)
+        self.assertIn("不在种子库", body.get("error", ""))
+
+    def test_unknown_request_key_ignored_200(self):
+        """现状钉子（偏差登记见 REPORT）：白名单外请求键静默忽略回 200，不落配置 ——
+        router.py 只遍历 _CONFIG_KEYS（transport/http/router.py:59-61），
+        P1 golden test_set_config_unknown_key_ignored 同口径；任务卡所写
+        「未知键 400」与现状不符，本批按「没有的能力不硬造」钉现状不改行为。"""
+        status, body = self._raw_post("/api/set_config",
+                                      b'{"p3_unknown_key_xyz": 1}', "application/json")
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"))
+        eng = engine_service.get_engine()
+        self.assertNotIn("p3_unknown_key_xyz", eng.config)
 
 
 if __name__ == "__main__":
