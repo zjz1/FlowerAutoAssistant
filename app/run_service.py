@@ -13,6 +13,7 @@ from app.log_service import LOGS, TeeOut, append as log_append
 
 _LOCK = threading.Lock()
 _RUNNING = False
+_CURRENT_NAME: str | None = None
 
 
 class RunConflict(Exception):
@@ -20,14 +21,32 @@ class RunConflict(Exception):
 
 
 def set_running(value: bool) -> None:
-    global _RUNNING
+    global _RUNNING, _CURRENT_NAME
     with _LOCK:
         _RUNNING = value
+        if not value:
+            _CURRENT_NAME = None
 
 
 def running() -> bool:
     with _LOCK:
         return _RUNNING
+
+
+def current_name() -> str | None:
+    """当前运行名(单流程/工具直接运行时的显示名; 每日编排期间以 engine.current_module 为准)。
+
+    2026-11-22: 小工具/单流程不是 run_module, engine.current_module 为空, 旧版
+    /api/status 会返回 null → WPF 顶栏显示「运行中: 未知」。用本字段兜底。
+    """
+    with _LOCK:
+        return _CURRENT_NAME
+
+
+def _set_current(name: str) -> None:
+    global _CURRENT_NAME
+    with _LOCK:
+        _CURRENT_NAME = name
 
 
 def try_claim() -> bool:
@@ -80,6 +99,7 @@ def start_flow(target: dict, name: str) -> None:
     """运行单流程（target 含 modules 时走 run_daily）。"""
     if not try_claim():
         raise RunConflict
+    _set_current(name)
     def runner(eng):
         if "modules" in target:
             eng.run_daily(target)
@@ -92,6 +112,7 @@ def start_daily(plan: dict, name: str, count: int) -> None:
     """运行每日编排。"""
     if not try_claim():
         raise RunConflict
+    _set_current(name)
     _spawn(name, lambda eng: eng.run_daily(plan),
            f"[run] ==== {name} (勾选 {count} 模块) 开始 ====", thread_name="faa-daily")
 

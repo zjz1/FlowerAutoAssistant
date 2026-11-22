@@ -2,6 +2,8 @@
 """HTTP 路由 mixin：log。"""
 from __future__ import annotations
 
+import re
+
 from .common import *  # noqa: F401,F403
 class LogRoutes:
     def _log(self):
@@ -21,6 +23,9 @@ class LogRoutes:
         """
         lines = log_service.snapshot()
         text = "".join(lines)
+        # 2026-11-22: set_config 的 [config] 行由 log_append 写入时不带换行, 与前后分片粘连;
+        # 导出时按行首补换行(只修导出文本, 不改 /api/log 的分片契约)。
+        text = re.sub(r"(?<!^)(?<!\n)(\[config\] )", lambda m: "\n" + m.group(1), text)
         ts = time.strftime("%Y%m%d_%H%M%S")
         # 里程碑 94: 归档本次会话的截图(复制) + manifest, 并把契约写进日志头段
         arc = _fail_cache_archive(ts)

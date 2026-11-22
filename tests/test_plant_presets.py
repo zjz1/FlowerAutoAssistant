@@ -18,24 +18,30 @@ class SeedDatabaseTests(unittest.TestCase):
     def tearDown(self):
         plant.reload_presets()
 
-    def test_shipped_db_has_three_peach_colors(self):
+    def test_shipped_db_contains_peach_and_lily_of_valley(self):
         lib = plant.seed_library()
-        self.assertEqual(set(lib), {"白色桃花", "粉色桃花", "绿色桃花"})
+        self.assertEqual(set(lib), {"白色桃花", "粉色桃花", "绿色桃花", "白色铃兰"})
         for info in lib.values():
             self.assertEqual(info["cost"], 2)
-            self.assertEqual(info["flower"], "桃花")
+        for seed in ("白色桃花", "粉色桃花", "绿色桃花"):
+            self.assertEqual(lib[seed]["flower"], "桃花")
         self.assertTrue(lib["绿色桃花"]["rare"])
         self.assertFalse(lib["白色桃花"]["rare"])
         self.assertFalse(lib["粉色桃花"]["rare"])
+        # 2026-11-21 测试用新花种：白色铃兰非稀有、单颗肥力 2
+        self.assertEqual(lib["白色铃兰"]["flower"], "铃兰")
+        self.assertFalse(lib["白色铃兰"]["rare"])
 
     def test_resolve_accepts_alias_and_suffix(self):
         self.assertEqual(plant.resolve_seed_name("桃花")[2], "白色桃花")
         self.assertEqual(plant.resolve_seed_name("")[2], "白色桃花")
         self.assertEqual(plant.resolve_seed_name("白色桃花种子")[2], "白色桃花")
         self.assertEqual(plant.resolve_seed_name("粉色桃花花种")[2], "粉色桃花")
+        self.assertEqual(plant.resolve_seed_name("铃兰")[2], "白色铃兰")
+        self.assertEqual(plant.resolve_seed_name("白色铃兰种子")[2], "白色铃兰")
 
     def test_resolve_rejects_unknown_or_wrong_color(self):
-        for raw in ("蓝色桃花", "白色铃兰", "绿色铃兰"):
+        for raw in ("蓝色桃花", "粉色铃兰", "绿色铃兰"):
             ok, msg, seed = plant.resolve_seed_name(raw)
             self.assertFalse(ok, raw)
             self.assertIsNone(seed)

@@ -44,6 +44,7 @@ _ANNOT_LOCK = ANNOT_LOCK
 _POST_ROUTES = {
     "/api/connect", "/api/set_mode", "/api/click", "/api/run",
     "/api/stop", "/api/set_config", "/api/run_daily", "/api/shutdown",
+    "/api/run_buy_seed",
     "/api/tplt_load", "/api/tplt_submit", "/api/tplt_contour",
     "/api/failures_clear", "/api/log_clear",
     "/api/fail_cache_clean", "/api/fail_cache_open",

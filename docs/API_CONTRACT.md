@@ -158,6 +158,20 @@ bool 键仅接受 JSON 布尔值 `true/false`（字符串 `"false"` 也返回 `4
 请求：`{"flow": "<flow 文件名或流程名>", "mode": "use" | "test"}`。
 响应：`{"ok": true, "started": "<name>"}`；未找到 `400`；已有运行 `409`。
 
+### POST `/api/run_buy_seed`
+
+小工具页「购买种子」一次性运行（2026-11-22）：复用 `buy_seed` 步骤与运行互斥/日志通道。
+
+请求：
+```json
+{"seed": "白色桃花种子", "count": 10, "times": 1, "mode": "use"}
+```
+- `seed`：种子名或购买名（`白色桃花` / `白色桃花种子`），必须是非稀有种子库项；
+- `count` / `times`：1~99 的整数；
+- `mode`：`use` / `test`。
+
+响应：`{"ok": true, "started": "购买种子工具"}`；参数/种子非法 `400`；已有运行 `409`。
+
 ### POST `/api/run_daily`
 
 请求：

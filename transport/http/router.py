@@ -86,6 +86,8 @@ class RouterMixin:
             return self._click()
         if api == "run" and self.command == "POST":
             return self._run()
+        if api == "run_buy_seed" and self.command == "POST":
+            return self._run_buy_seed()
         if api == "stop" and self.command == "POST":
             return self._stop()
         if api == "log" and self.command == "GET":

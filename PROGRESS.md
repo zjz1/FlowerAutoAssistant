@@ -5231,3 +5231,18 @@ R5 自述与内容一致、**R6 `files/` 整文件**（diff 仅作 evidence）�
 - **P2 社交 OCR 低风险复用**：`open_friend_list` 复用同帧 `in_garden` 结果（弹窗清理后刷新），减少重复场景判断；好友采粉分页深度缓存仍记待办。
 - **失败存证**：`escape_fail_garden_*.png` 继续落 `debug/` 供模板校准，不并入故障归档（设计说明）。
 - **验证**：Python 单测 173 项全绿；全量闸门通过（步骤 387 / 语法 114）；WPF 单测 70/70；Release 构建 0 警告 0 错误。**待办**：自己家园精确确认、好友采粉分页 OCR 深度缓存。
+
+## 2026-11-22 · 小工具页 + 购买种子迁移（里程碑 112）
+
+- **WPF 一级页面「小工具」**：与主页/日志/设置/调试/流程/关于并列；首期一张「购买种子」卡片，种子来自 `data/plant_presets.json`（排除稀有），数量/次数 1~99，运行状态与「运行日志」联动；支持 `--page tools`。
+- **后端新接口**：`POST /api/run_buy_seed {seed,count,times,mode}`；校验非稀有种子与 1~99 参数，构造 `buy_seed` 步骤并复用 `run_service` 的运行互斥/日志/后台线程；已有运行返回 409。
+- **种植模块解耦**：`flow_plant.json` 删除 `plant_buy_seed` 空占位；WPF 种植 ⚙ 不再显示旧「购买种子」开关；种植缺种/auto 自动购买仍直接调用 `run_buy_seed`，不受旧开关或小工具影响。旧配置键兼容保留（WebUI 冻结）。
+- **顶栏运行状态修复**：`run_service` 记录当前运行名，`/api/status.current_module` 在 `engine.current_module` 为空时以其兜底；单流程/小工具运行时不再显示「运行中: 未知」，结束后清空。
+- **验证**：Python 全量离线测试通过；项目闸门通过（POST 分派 17 ↔ 白名单 17、步骤 389、语法 116）；WPF Release 0 警告 0 错误，单测 70/70。
+
+## 2026-11-22 · 启动模块自动打开小花仙（里程碑 113）
+
+- **`launch_app` 首步**：`flow_startup` 在更新守卫前新增 `launch_app`，读 `app_package` / `app_activity`；优先 MaaFw `post_start_app`，回退 `adb shell monkey` / `am start -n`；轮询前台包名（`dumpsys window/activity`）最多 20s，不截图、不 OCR、不点图标。
+- **配置/CLI**：启动模块 ⚙ 新增「应用包名」「启动 Activity（可选）」；`main.py` 支持 `--app-package` / `--app-activity` 覆盖；示例配置与 WPF `SetConfigKeys` 同步。
+- **兼容**：包名为空 → 跳过并保持旧行为（手动开游戏）；已在前台 → 不重复启动；启动失败如实登记但不中止，原更新守卫继续兜底；后续登录/切号/签到不变。
+- **验证见下一轮全量闸门/实机记录**（实现批次自测：`test_launch_app` 6 项、flow/config/webui 契约测试通过）。

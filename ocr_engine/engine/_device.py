@@ -8,6 +8,8 @@ allowlist)。行为等价口径: 帧集回归 0 退化 + 闸门全绿 + import �
 from __future__ import annotations
 
 import os
+import re
+import subprocess
 import time
 
 from pathlib import Path
@@ -85,6 +87,95 @@ class _DeviceMixin:
         else:
             print(f"[连接] 实机分辨率未读到, 显示回退引擎工作区 {self.screen_w}x{self.screen_h}")
         return True
+
+    @staticmethod
+    def _parse_foreground_package(out: str) -> str | None:
+        """从 dumpsys window/activity 输出解析前台包名(2026-11-22 启动模块)。"""
+        for pat in (
+            r"mCurrentFocus=.*?\s([\w.]+)/[\w.$]+",
+            r"mFocusedApp=.*?\s([\w.]+)/[\w.$]+",
+            r"mResumedActivity.*?\s([\w.]+)/[\w.$]+",
+        ):
+            m = re.search(pat, out or "")
+            if m:
+                return m.group(1)
+        return None
+
+    def _current_package(self) -> str | None:
+        """读取当前前台包名; 读不到返回 None(调用方退化为启动后固定等待)。"""
+        for args in (["dumpsys", "window"], ["dumpsys", "activity", "activities"]):
+            try:
+                r = subprocess.run(
+                    [self.adb_path, "-s", self.address, "shell", *args],
+                    capture_output=True, timeout=10, text=True,
+                    encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            pkg = self._parse_foreground_package(r.stdout or "")
+            if pkg:
+                return pkg
+        return None
+
+    def launch_app(self, package: str, activity: str = "", timeout: float = 20.0) -> bool:
+        """启动/切到小花仙(2026-11-22): 优先 MAA post_start_app, 回退 adb monkey/am start。
+
+        不截图、不 OCR、不点击。package 为空 -> 跳过并返回 True(保持旧行为)。
+        已在前台 -> 跳过。启动后轮询前台包名; 读不到前台信息时固定等待 2s 后放行。
+        """
+        package = (package or "").strip()
+        activity = (activity or "").strip()
+        if not package:
+            print("  [启动] 未配置 app_package, 跳过自动启动(需手动先打开游戏)")
+            return True
+        fg = self._current_package()
+        if fg == package:
+            print(f"  [启动] 小花仙已在前台, 跳过启动: {package}")
+            return True
+        can_check = fg is not None
+        started = False
+        ctrl = getattr(self, "_ctrl", None)
+        if ctrl is not None and hasattr(ctrl, "post_start_app"):
+            try:
+                job = self._post(ctrl, "start_app", package, desc=f"启动 {package}")
+                started = bool(getattr(job, "succeeded", True))
+                if started:
+                    print(f"  [启动] 经 MaaFw post_start_app 启动: {package}")
+            except Exception as e:  # noqa: BLE001
+                print(f"  [启动] MaaFw post_start_app 失败: {e}; 回退 adb")
+        if not started:
+            if activity:
+                cmd = [self.adb_path, "-s", self.address, "shell",
+                       "am", "start", "-n", f"{package}/{activity}"]
+            else:
+                cmd = [self.adb_path, "-s", self.address, "shell",
+                       "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1"]
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=15, text=True,
+                                   encoding="utf-8", errors="replace")
+                if r.returncode != 0:
+                    report_failure(self._module,
+                                   f"启动 App 失败: {package} (adb 返回 {r.returncode})")
+                    print(f"  [启动] 启动失败: {package} (adb 返回 {r.returncode})")
+                    return False
+                print(f"  [启动] 已下发启动指令: {package}"
+                      + (f" / {activity}" if activity else " (Launcher Intent)"))
+            except Exception as e:  # noqa: BLE001
+                report_failure(self._module, f"启动 App 异常: {package}: {e}")
+                print(f"  [启动] 启动异常: {package}: {e}")
+                return False
+        if not can_check:
+            time.sleep(2)
+            print("  [启动] 无法读取前台包名, 按已启动继续(后续更新守卫兜底)")
+            return True
+        deadline = time.time() + max(1.0, float(timeout))
+        while time.time() < deadline:
+            if self._current_package() == package:
+                print(f"  [启动] 小花仙已在前台: {package}")
+                return True
+            time.sleep(1)
+        report_failure(self._module, f"启动 App 后 {timeout:g}s 未检测到前台: {package}")
+        print(f"  [启动] 启动后 {timeout:g}s 未检测到前台: {package} (继续原更新守卫)")
+        return False
 
     def screenshot(self) -> np.ndarray | None:
         """截图, 并记录当前屏幕尺寸。返回 BGR ndarray。

@@ -179,20 +179,25 @@ def wait_stable(eng: EnginePort, timeout=1.5, interval=0.3, threshold=None):
 
 
 def save_escape_evidence(eng: EnginePort, tag):
-    """脱困/归位失败时把当前画面存到 debug/, 作为出口控件的定向采集素材。
+    """脱困/归位失败时保存当前画面。
 
-    背景(2026-10-03): 委托子页/好友列表的真实出口控件位置失准且仓库内**没有**这些界面的
-    干净截图(历史素材已被清理), 导致无法离线重采。本钩子在失败现场自动落盘
-    debug/escape_fail_<tag>_<时刻>.png, 下次实机再卡死即产出校准素材 ——
-    用户可直接在 WebUI /tpltool「载入 debug 图片」框选真实出口, 据此修订对应模板
-    (delegate_close/shell_close/friendlist_exit 等)与阈值/region。
-    与既有 debug/_enter_garden_fail.png 同类机制; debug/ 为测试区出仓目录, 不入 git。
+    2026-11-22: 除 debug/ 供 /tpltool 定向采集外, 同时走引擎 fail_cache 存证通道
+    (dump_full_frame) 落 data/fail_cache/<会话>/ 并登记 index.jsonl —— 否则日志导出
+    的归档清单里看不到关键失败画面(2026-11-22 02:14:53 国家花园/户外归位失败实锤)。
     """
     try:
         import cv2
         img = eng.screenshot()
         if img is None:
             return
+        dump = getattr(eng, "dump_full_frame", None)
+        if callable(dump):
+            try:
+                dump(f"脱困失败:{tag}", img=img)
+            except TypeError:
+                dump(f"脱困失败:{tag}")
+            except Exception as e:  # noqa: BLE001
+                print(f"  [存证] fail_cache 存档异常: {e}")
         d = str(BASE / "debug")
         os.makedirs(d, exist_ok=True)
         fn = os.path.join(d, f"escape_fail_{tag}_{time.strftime('%H%M%S')}.png")
@@ -200,7 +205,7 @@ def save_escape_evidence(eng: EnginePort, tag):
             print("  [存证] 失败画面写盘失败(路径/权限):", fn)
             return
         print(f"  [存证] 脱困失败画面已保存 -> {os.path.basename(fn)}"
-              " (请用 WebUI /tpltool 载入该图采集真实出口控件)")
+              " (fail_cache 已尝试登记; 可用 WebUI /tpltool 载入 debug 图采集真实出口控件)")
     except Exception as e:
         print(f"  [存证] 保存失败画面异常: {e}")
 

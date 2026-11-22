@@ -5,13 +5,23 @@ using FAA.WpfGui.Services;
 
 namespace FAA.WpfGui.ViewModels;
 
-/// <summary>徽章/状态用色(冻结画刷, 跨线程只读安全)。色值沿用 NP1a 最小壳的 MAA 深色风格。</summary>
+/// <summary>徽章/状态用色(冻结画刷, 跨线程只读安全)。随 ThemeManager 深浅主题给两套色值,
+/// 状态轮询重新 SetBadge 时自动换到当前主题。</summary>
 public static class UiBrushes
 {
-    public static readonly SolidColorBrush Ok = Freeze("#5BC46D");     // 绿: 在线
-    public static readonly SolidColorBrush Warn = Freeze("#F2B04C");   // 橙: 探测中/启动中
-    public static readonly SolidColorBrush Err = Freeze("#E5534B");    // 红: 冲突/不可达
-    public static readonly SolidColorBrush Sub = Freeze("#9AA0A6");    // 灰: 未知/空闲
+    private static readonly SolidColorBrush DarkOk = Freeze("#5BC46D");     // 绿: 在线
+    private static readonly SolidColorBrush DarkWarn = Freeze("#F2B04C");   // 橙: 探测中/启动中
+    private static readonly SolidColorBrush DarkErr = Freeze("#E5534B");    // 红: 冲突/不可达
+    private static readonly SolidColorBrush DarkSub = Freeze("#9AA0A6");    // 灰: 未知/空闲
+    private static readonly SolidColorBrush LightOk = Freeze("#1E7B45");
+    private static readonly SolidColorBrush LightWarn = Freeze("#B26A00");
+    private static readonly SolidColorBrush LightErr = Freeze("#C0342B");
+    private static readonly SolidColorBrush LightSub = Freeze("#5F6673");
+
+    public static SolidColorBrush Ok => ThemeManager.IsLight ? LightOk : DarkOk;
+    public static SolidColorBrush Warn => ThemeManager.IsLight ? LightWarn : DarkWarn;
+    public static SolidColorBrush Err => ThemeManager.IsLight ? LightErr : DarkErr;
+    public static SolidColorBrush Sub => ThemeManager.IsLight ? LightSub : DarkSub;
 
     private static SolidColorBrush Freeze(string hex)
     {
@@ -41,6 +51,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public SettingsViewModel Settings { get; }
     public DebugViewModel Debug { get; }
     public FlowViewModel Flow { get; }
+    public ToolsViewModel Tools { get; }
     public AboutViewModel About { get; }
     public FailuresViewModel Failures { get; }
     public FailCacheViewModel FailCache { get; }
@@ -76,6 +87,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Settings = new SettingsViewModel(this);
         Debug = new DebugViewModel(this);
         Flow = new FlowViewModel(this);
+        Tools = new ToolsViewModel(this);
         About = new AboutViewModel();   // C2: 静态信息页, 不依赖 Session/Proxy
         Failures = new FailuresViewModel(this);
         FailCache = new FailCacheViewModel(this);
@@ -108,6 +120,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _isNavFlow;
 
     [ObservableProperty]
+    private bool _isNavTools;
+
+    [ObservableProperty]
     private bool _isNavAbout;
 
     partial void OnIsNavHomeChanged(bool value) { if (value) { SetPage(Home); } }
@@ -115,6 +130,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsNavSettingsChanged(bool value) { if (value) { SetPage(Settings); } }
     partial void OnIsNavDebugChanged(bool value) { if (value) { SetPage(Debug); } }
     partial void OnIsNavFlowChanged(bool value) { if (value) { SetPage(Flow); } }
+    partial void OnIsNavToolsChanged(bool value) { if (value) { SetPage(Tools); } }
     partial void OnIsNavAboutChanged(bool value) { if (value) { SetPage(About); } }
 
     private void SetPage(object page)
@@ -133,9 +149,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             _ = Flow.LoadIfNeededAsync();   // 流程页首次进入懒加载 /api/flows + /api/kb
         }
+        if (ReferenceEquals(page, Tools))
+        {
+            _ = Tools.LoadIfNeededAsync();  // 小工具页首次进入懒加载种子库
+        }
     }
 
-    /// <summary>程序化选页(--page 启动参数): 同步导航开关再设页。page: home|log|settings|debug|flow|about。</summary>
+    /// <summary>程序化选页(--page 启动参数): 同步导航开关再设页。page: home|log|settings|debug|flow|tools|about。</summary>
     public void NavigateTo(string page)
     {
         switch ((page ?? "").Trim().ToLowerInvariant())
@@ -151,6 +171,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case "flow":
                 SetOnlyNav(nameof(IsNavFlow));
+                break;
+            case "tools":
+                SetOnlyNav(nameof(IsNavTools));
                 break;
             case "about":   // C2: 「关于」页预选(截图取证 --page about 用)
                 SetOnlyNav(nameof(IsNavAbout));
@@ -169,6 +192,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (target != nameof(IsNavSettings)) { IsNavSettings = false; }
         if (target != nameof(IsNavDebug)) { IsNavDebug = false; }
         if (target != nameof(IsNavFlow)) { IsNavFlow = false; }
+        if (target != nameof(IsNavTools)) { IsNavTools = false; }
         if (target != nameof(IsNavAbout)) { IsNavAbout = false; }
         switch (target)
         {
@@ -177,6 +201,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case nameof(IsNavSettings): IsNavSettings = true; break;
             case nameof(IsNavDebug): IsNavDebug = true; break;
             case nameof(IsNavFlow): IsNavFlow = true; break;
+            case nameof(IsNavTools): IsNavTools = true; break;
             case nameof(IsNavAbout): IsNavAbout = true; break;
         }
     }
@@ -486,6 +511,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Home.OnStatusUpdated(s);
         Settings.OnStatusUpdated(s);
         Debug.OnStatusUpdated(s);
+        Tools.OnStatusUpdated(s);
         FailCache.OnStatusUpdated(s);
         _ = Failures.PollAsync();   // 失败提醒随状态轮询顺带增量拉取(webui.html:498 同款)
         TrayQuickStateChanged?.Invoke(s.Running, Home.CanStart);   // 托盘快捷态同步(NP2 收尾)

@@ -11,27 +11,28 @@
     <DockPanel Margin="16,12">
         <!-- 工具行 -->
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-            <TextBlock Text="模式:" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
+            <TextBlock Text="模式:" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
             <ComboBox x:Name="ModeCombo" Width="150" Margin="6,0,14,0"
+                      Style="{StaticResource DarkComboBox}"
                       SelectionChanged="OnModeSelectionChanged">
                 <ComboBoxItem>使用</ComboBoxItem>
                 <ComboBoxItem>测试(存点击图)</ComboBoxItem>
             </ComboBox>
             <CheckBox IsChecked="{Binding IsAutoRefresh, Mode=TwoWay}" VerticalAlignment="Center"
-                      Content="自动刷新" Foreground="{StaticResource TextBrush}"/>
+                      Content="自动刷新" Foreground="{DynamicResource TextBrush}"/>
             <CheckBox IsChecked="{Binding IsOcrEnabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="14,0,0,0"
-                      Content="OCR标注(按需)" Foreground="{StaticResource TextBrush}"
+                      Content="OCR标注(按需)" Foreground="{DynamicResource TextBrush}"
                       ToolTip="勾选时才做一次全屏 OCR 并叠加文字框(默认关, 避免每帧 OCR 烧 CPU; 框 2.5s 过期不再叠加)"/>
             <!-- 连接(A4): POST /api/connect 连接设备, 与主页/设置页连接同语义; 文案随 /api/status.connected 回显 -->
             <Button Content="{Binding ConnectButtonText}" Style="{StaticResource DarkButton}" Margin="14,0,0,0"
                     Command="{Binding ConnectCommand}"
                     ToolTip="连接设备(ADB 连模拟器)。未连接时截图接口返回 503, 画面无更新; 连接成功后底栏回显分辨率"/>
             <TextBlock Text="{Binding ConnectStatusText}" Style="{StaticResource MutedText}"
-                       Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource OkBrush}"/>
+                       Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource OkBrush}"/>
             <Button Content="刷新" Style="{StaticResource DarkButton}" Margin="14,0,0,0"
                     Command="{Binding RefreshCommand}"/>
             <TextBlock Text="{Binding ModeStatusText}" Style="{StaticResource MutedText}"
-                       Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource OkBrush}"/>
+                       Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource OkBrush}"/>
         </StackPanel>
 
         <!-- 底部状态 -->
@@ -44,7 +45,7 @@
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Grid x:Name="ScreenHost" Width="960" Height="540"
                       HorizontalAlignment="Left" VerticalAlignment="Top"
-                      Background="#141519" MouseLeftButtonDown="OnScreenClick">
+                      Background="{DynamicResource ScreenBgBrush}" MouseLeftButtonDown="OnScreenClick">
                     <Image x:Name="ScreenImg" Source="{Binding ScreenImage}" Stretch="Fill"
                            RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                     <Canvas x:Name="OcrCanvas" IsHitTestVisible="False"/>

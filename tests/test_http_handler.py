@@ -33,7 +33,7 @@ class HttpHandlerTests(unittest.TestCase):
 
     def test_compat_entry_exports(self):
         self.assertIs(webui.Handler, Handler)
-        self.assertEqual(len(webui._POST_ROUTES), 16)
+        self.assertEqual(len(webui._POST_ROUTES), 17)
         self.assertTrue(callable(webui.set_server))
         self.assertTrue(callable(webui.main))
 
@@ -84,9 +84,24 @@ class HttpHealthContractTests(unittest.TestCase):
         flowers = data.get("flowers")
         self.assertTrue(flowers)
         seeds = {c["seed"] for f in flowers for c in f["colors"]}
-        self.assertEqual(seeds, {"白色桃花", "粉色桃花", "绿色桃花"})
+        self.assertEqual(seeds, {"白色桃花", "粉色桃花", "绿色桃花", "白色铃兰"})
         rare = {c["seed"] for f in flowers for c in f["colors"] if c.get("rare")}
         self.assertEqual(rare, {"绿色桃花"})
+
+    def test_run_buy_seed_validation(self):
+        """小工具购买种子：参数校验先于运行，非法请求不启动流程。"""
+        cases = [
+            {"seed": "蓝色桃花", "count": 1, "times": 1},       # 不在种子库
+            {"seed": "绿色桃花", "count": 1, "times": 1},       # 稀有不可购买
+            {"seed": "白色桃花", "count": 0, "times": 1},       # 数量越界
+            {"seed": "白色桃花", "count": 1, "times": 100},     # 次数越界
+            {"seed": "白色桃花", "count": "1", "times": 1},     # 字符串拒绝
+            {"seed": "白色桃花", "count": 1, "times": 1, "mode": "bad"},  # mode 非法
+        ]
+        for body in cases:
+            status, data = self._post_status("/api/run_buy_seed", body)
+            self.assertEqual(status, 400, (body, data))
+            self.assertIn("error", data)
 
     def test_daily_exposes_plant_control_types(self):
         data = self._get("/api/daily")

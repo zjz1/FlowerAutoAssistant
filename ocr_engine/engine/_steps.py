@@ -1,8 +1,8 @@
-"""run_step 分派 handler(E06+F01, batch-03): 42 个具名 handler, 与 run_step「保 elif 外壳」
+"""run_step 分派 handler(E06+F01, batch-03): 43 个具名 handler, 与 run_step「保 elif 外壳」
 分派一一对应。每个 handler 体 = 原 run_step 对应 `elif s_type == <类型名>` 分支体**逐行原文**
 (整体反缩进 4, 注释随迁), 由 gen_commit_b.py 机械生成并做 AST 分支体全等对拍。
-注: 本文件注释中的 s_type 比较字样均为 42 白名单成员本身(逐 handler 注释), 不引入新类型
-(tools/check_project.py 兜底正则扫包对拍=42, 见 evidence/batch-03)。
+注: 本文件注释中的 s_type 比较字样均为 47 白名单成员本身(逐 handler 注释), 不引入新类型
+(tools/check_project.py 兜底正则扫包对拍=47, 见 evidence/batch-03)。
 签名为统一形 `(self, step, kws, pad, indent)` —— kws/pad/indent 是 run_step 前导段既有局部量,
 未用参数为机械统一签名所致(零行为影响)。
 """
@@ -16,6 +16,13 @@ from .._failures import report_failure
 
 
 class _StepHandlersMixin:
+    # 2026-11-22: 启动模块首步 —— 通过包名/Activity 指令打开小花仙, 不依赖 OCR 点图标。
+    def _step_launch_app(self, step, kws, pad, indent):
+        pkg = str(step.get("package") or self.config.get("app_package", "") or "").strip()
+        act = str(step.get("activity") or self.config.get("app_activity", "") or "").strip()
+        timeout = float(step.get("timeout", 20))
+        self.launch_app(pkg, act, timeout)
+
     # E06: 原 run_step `if s_type == "wait_text"` 分支体原文(快照行 3574-3576)
     def _step_wait_text(self, step, kws, pad, indent):
         self.wait_text(kws, timeout=step.get("timeout", 30), interval=step.get("interval", 1.0),

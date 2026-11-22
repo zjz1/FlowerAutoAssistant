@@ -5,10 +5,10 @@
         xmlns:views="clr-namespace:FAA.WpfGui.Views"
         Title="FAA 原生窗口" Width="1180" Height="760"
         MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}" FontFamily="Microsoft YaHei UI" FontSize="13"
+        Background="{DynamicResource BgBrush}" FontFamily="Microsoft YaHei UI" FontSize="13"
         Closing="OnClosing" Loaded="OnLoaded">
     <Window.Resources>
-        <!-- 六页导航: VM 类型 → 视图模板(ContentControl 只绑 CurrentPage) -->
+        <!-- 七页导航: VM 类型 → 视图模板(ContentControl 只绑 CurrentPage) -->
         <DataTemplate DataType="{x:Type vm:HomeViewModel}">
             <views:HomePage/>
         </DataTemplate>
@@ -24,6 +24,9 @@
         <DataTemplate DataType="{x:Type vm:FlowViewModel}">
             <views:FlowPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ToolsViewModel}">
+            <views:ToolsPage/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:AboutViewModel}">
             <views:AboutPage/>
         </DataTemplate>
@@ -32,16 +35,16 @@
     <Grid>
         <DockPanel>
             <!-- 顶栏: 标题 + 状态徽章(契约5: 连接/分辨率/模式/缓存/运行中模块) -->
-            <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{StaticResource LineBrush}"
-                    BorderThickness="0,0,0,1" Background="#22242A">
+            <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1" Background="{DynamicResource TopBarBrush}">
                 <DockPanel LastChildFill="False">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="🌺 FAA 小花仙挂机助手" FontSize="16" FontWeight="Bold"
-                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- 连接状态徽章(圆点+文字同色) -->
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="10,4">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="8" Height="8" Margin="0,0,6,0"
@@ -51,32 +54,32 @@
                         </StackPanel>
                     </Border>
                     <!-- 分辨率 -->
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="8,0,0,0"
                             ToolTip="screen=实机分辨率(adb 直读); 引擎工作区可能按 MAA 长边缩放, 相对坐标不受影响">
-                        <TextBlock Text="{Binding ResolutionText}" Foreground="{StaticResource SubBrush}"
+                        <TextBlock Text="{Binding ResolutionText}" Foreground="{DynamicResource SubBrush}"
                                    VerticalAlignment="Center" FontFamily="Consolas"/>
                     </Border>
                     <!-- 模式徽章(契约7: 测试模式=每步存点击截图) -->
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="8,0,0,0"
                             ToolTip="模式切换在「调试」页; 测试模式每步存点击截图到 data/click_debug/">
-                        <TextBlock Text="{Binding ModeText}" Foreground="{StaticResource SubBrush}"
+                        <TextBlock Text="{Binding ModeText}" Foreground="{DynamicResource SubBrush}"
                                    VerticalAlignment="Center"/>
                     </Border>
                     <!-- 截图缓存徽章(契约3: 常驻, exceed 变红加粗) -->
-                    <Border x:Name="FailCacheBadge" Background="{StaticResource PanelBrush}"
-                            BorderBrush="{StaticResource LineBrush}"
+                    <Border x:Name="FailCacheBadge" Background="{DynamicResource PanelBrush}"
+                            BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="8,0,0,0"
                             ToolTip="{Binding FailCache.BadgeTooltip}">
                         <TextBlock Text="{Binding FailCache.BadgeText}" VerticalAlignment="Center"
                                    FontFamily="Consolas">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource SubBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SubBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding FailCache.IsExceed}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource ErrBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource ErrBrush}"/>
                                             <Setter Property="FontWeight" Value="Bold"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -85,10 +88,10 @@
                         </TextBlock>
                     </Border>
                     <!-- 运行中模块 -->
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="8,0,0,0"
                             ToolTip="current_module: 运行中该模块的勾选与 ⚙ 设置锁定(契约1), 结束后自动解锁">
-                        <TextBlock Text="{Binding RunningText}" Foreground="{StaticResource SubBrush}"
+                        <TextBlock Text="{Binding RunningText}" Foreground="{DynamicResource SubBrush}"
                                    VerticalAlignment="Center"/>
                     </Border>
                 </StackPanel>
@@ -101,7 +104,7 @@
                 <ColumnDefinition Width="176"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Background="#22242A" BorderBrush="{StaticResource LineBrush}"
+            <Border Background="{DynamicResource TopBarBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="0,0,1,0" Padding="10,12">
                 <StackPanel>
                     <RadioButton GroupName="nav" Style="{StaticResource NavRadio}" Content="🏠  主页"
@@ -119,6 +122,9 @@
                     <RadioButton GroupName="nav" Style="{StaticResource NavRadio}" Content="📋  流程"
                                  IsChecked="{Binding IsNavFlow, Mode=TwoWay}"
                                  ToolTip="流程下拉与运行 / 流程表 / 知识库"/>
+                    <RadioButton GroupName="nav" Style="{StaticResource NavRadio}" Content="🧰  小工具"
+                                 IsChecked="{Binding IsNavTools, Mode=TwoWay}"
+                                 ToolTip="独立于每日挂机的一次性工具（购买种子等）"/>
                     <!-- C2: 「关于」页入口 —— 版本/说明/链接(真实地址)/致谢 -->
                     <RadioButton GroupName="nav" Style="{StaticResource NavRadio}" Content="ℹ  关于"
                                  IsChecked="{Binding IsNavAbout, Mode=TwoWay}"
@@ -134,15 +140,17 @@
              遮罩 Border 折叠时不参与命中测试, 可见时才挡住下层 —— 语义即模态。 -->
         <Grid>
             <!-- 遮罩 + 截图缓存提醒模态(契约3; webui fc-modal 同构) -->
-            <Border Background="#73000000" Visibility="{Binding FailCache.IsModalVisible,
+            <Border Background="{DynamicResource ModalMaskBrush}" Visibility="{Binding FailCache.IsModalVisible,
                     Converter={StaticResource BoolToVisibility}}">
-                <Border Width="560" Background="#FFFFFF" CornerRadius="10" Padding="18,20"
+                <Border Width="560" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="18,20"
                         VerticalAlignment="Center" HorizontalAlignment="Center">
                     <StackPanel>
-                        <TextBlock Text="截图缓存已达提醒阈值" FontSize="17" FontWeight="Bold" Foreground="#1E1F22"/>
-                        <TextBlock Text="{Binding FailCache.ModalInfoText}" Foreground="#55595E"
+                        <TextBlock Text="截图缓存已达提醒阈值" FontSize="17" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{Binding FailCache.ModalInfoText}" Foreground="{DynamicResource SubBrush}"
                                    TextWrapping="Wrap" Margin="0,8,0,12" LineHeight="20"/>
-                        <TextBlock Foreground="#55595E" TextWrapping="Wrap" LineHeight="17" FontSize="12"
+                        <TextBlock Foreground="{DynamicResource SubBrush}" TextWrapping="Wrap" LineHeight="17" FontSize="12"
                                    Margin="0,0,0,12"
                                    Text="缓存目录: data/fail_cache/（出错现场的全量 OCR + 截图; 跨重启保留）&#x0a;清理只删图片像素, 存证记录（时间/tag/全量 OCR 文本）永久保留在 index.jsonl; 清理动作会写入运行日志（不静默）。"/>
                         <WrapPanel>
@@ -162,7 +170,7 @@
             </Border>
 
             <!-- 功能失败提醒浮层(契约8; webui fail-pop 同构, 右下角) -->
-            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource ErrBrush}"
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource ErrBrush}"
                     BorderThickness="1" CornerRadius="10" Width="480"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16"
                     Visibility="{Binding Failures.IsVisible, Converter={StaticResource BoolToVisibility}}">
@@ -171,15 +179,15 @@
                 </Border.Effect>
                 <StackPanel>
                     <!-- 头: ⚠ 功能失败提醒 + 计数 + ✕(收起) -->
-                    <Border Background="#24F88173" Padding="10,8">
+                    <Border Background="{DynamicResource DangerTintBrush}" Padding="10,8">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding Failures.CollapseCommand}"
-                                    Background="Transparent" BorderThickness="0" Foreground="{StaticResource SubBrush}"
+                                    Background="Transparent" BorderThickness="0" Foreground="{DynamicResource SubBrush}"
                                     Cursor="Hand" Padding="4,0" FontSize="14"
                                     ToolTip="收起(新失败会再次弹出)"/>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚠ 功能失败提醒 " Foreground="{StaticResource ErrBrush}" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding Failures.CountText}" Foreground="{StaticResource TextBrush}" FontWeight="Bold"/>
+                                <TextBlock Text="⚠ 功能失败提醒 " Foreground="{DynamicResource ErrBrush}" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding Failures.CountText}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -194,22 +202,22 @@
                         </ItemsControl.Template>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,5">
+                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,5">
                                     <TextBlock TextWrapping="Wrap">
-                                        <Run Text="[" Foreground="{StaticResource SubBrush}"/>
-                                        <Run Text="{Binding Module, Mode=OneWay}" Foreground="#4C8DFF" FontWeight="SemiBold"/>
-                                        <Run Text="] " Foreground="{StaticResource SubBrush}"/>
-                                        <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/>
+                                        <Run Text="[" Foreground="{DynamicResource SubBrush}"/>
+                                        <Run Text="{Binding Module, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                        <Run Text="] " Foreground="{DynamicResource SubBrush}"/>
+                                        <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/>
                                         <Run Text="  " />
-                                        <Run Text="{Binding Ts, Mode=OneWay}" Foreground="{StaticResource SubBrush}" FontSize="11"/>
+                                        <Run Text="{Binding Ts, Mode=OneWay}" Foreground="{DynamicResource SubBrush}" FontSize="11"/>
                                     </TextBlock>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <!-- 尾: 提示 + 已知悉 -->
-                    <Border Background="{StaticResource Panel2Brush}" Padding="10,8"
-                            BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                    <Border Background="{DynamicResource Panel2Brush}" Padding="10,8"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="已知悉，清空列表" Style="{StaticResource DarkButton}"
                                     Command="{Binding Failures.AcknowledgeCommand}"

@@ -122,37 +122,50 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="40"/>
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="40"/>
                             <RowDefinition Height="40"/>
                             <RowDefinition Height="40"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Text="关闭窗口时弹出确认" Style="{StaticResource RowLabel}"
-                                   ToolTip="契约2: 关窗确认开关; 流程运行中即使关了提醒仍强制确认"/>
+                        <!-- 2026-11-21: 界面主题（WPF 本地偏好，立即生效；WebUI 冻结不受影响） -->
+                        <TextBlock Text="界面主题" Style="{StaticResource RowLabel}"
+                                   ToolTip="仅影响原生窗口；切换立即生效并记住选择（WebUI 不受影响）"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox Width="150" Style="{StaticResource DarkComboBox}"
+                                      SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}"
+                                      ToolTip="深色 / 浅色；立即生效并保存到本机偏好">
+                                <ComboBoxItem Content="深色"/>
+                                <ComboBoxItem Content="浅色"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="1" Text="关闭窗口时弹出确认" Style="{StaticResource RowLabel}"
+                                   ToolTip="契约2: 关窗确认开关; 流程运行中即使关了提醒仍强制确认"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox IsChecked="{Binding ConfirmPageClose, Mode=TwoWay}" VerticalAlignment="Center"/>
                             <TextBlock Text="启用" Style="{StaticResource MutedText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
 
                         <!-- 2026-11-19: 默认关闭; 开启后最小化才隐藏到托盘 -->
-                        <TextBlock Grid.Row="1" Text="最小化时自动收进托盘" Style="{StaticResource RowLabel}"
+                        <TextBlock Grid.Row="2" Text="最小化时自动收进托盘" Style="{StaticResource RowLabel}"
                                    ToolTip="默认关闭: 最小化保留在任务栏; 开启后最小化隐藏到系统托盘(托盘图标不可用时自动留在任务栏)"/>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox IsChecked="{Binding MinimizeToTray, Mode=TwoWay}" VerticalAlignment="Center"/>
                             <TextBlock Text="启用" Style="{StaticResource MutedText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
 
-                        <TextBlock Grid.Row="2" Text="截图缓存提醒阈值 (MB)" Style="{StaticResource RowLabel}"
+                        <TextBlock Grid.Row="3" Text="截图缓存提醒阈值 (MB)" Style="{StaticResource RowLabel}"
                                    ToolTip="打开时缓存 ≥ 该阈值弹提醒; 清理只删像素, index.jsonl 墓碑永留(契约3 属 NP2)"/>
-                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBox x:Name="ThresholdBox" Width="90" Style="{StaticResource DarkTextBox}"
                                      Text="{Binding ThresholdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
 
-                        <TextBlock Grid.Row="3" Text="稀有种子二次确认" Style="{StaticResource RowLabel}"
+                        <TextBlock Grid.Row="4" Text="稀有种子二次确认" Style="{StaticResource RowLabel}"
                                    ToolTip="保存种植设置与点击「开始一轮」时, 对稀有种子各确认一次"/>
-                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox IsChecked="{Binding PlantRareConfirm, Mode=TwoWay}" VerticalAlignment="Center"/>
                             <TextBlock Text="启用" Style="{StaticResource MutedText}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
@@ -167,10 +180,10 @@
                 <TextBlock Text="{Binding SaveStatusText}" Margin="0,0,8,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                            <Setter Property="Foreground" Value="{StaticResource OkBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource OkBrush}"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SaveStatusIsError}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource ErrBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

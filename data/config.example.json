@@ -2,6 +2,8 @@
     "schema_version": 3,
     "enable_switch": false,
     "target_tail": "",
+    "app_package": "",
+    "app_activity": "",
     "claim_online": true,
     "claim_party": true,
     "enable_shine": false,

@@ -34,6 +34,18 @@ public partial class PlantSettingsViewModel : ObservableObject
     public ObservableCollection<PlantColorOption> PlantColors { get; } = new();
     public ObservableCollection<HarvestFlowerVm> HarvestFlowers { get; } = new();
 
+    /// <summary>面板摘要（明细在二级窗口）：只报数量，不在此列出花名。</summary>
+    public string HarvestSummaryText
+    {
+        get
+        {
+            var all = HarvestFlowers.SelectMany(f => f.Colors).Count(c => !c.Rare);
+            var allowed = HarvestFlowers.SelectMany(f => f.Colors)
+                .Count(c => !c.Rare && c.IsAllowed);
+            return allowed == 0 ? "当前全部花色受保护" : $"已允许 {allowed} / {all} 个花色直接收获";
+        }
+    }
+
     [ObservableProperty] private int _plantSeedModeIndex;
     [ObservableProperty] private int _plantCountModeIndex;
     [ObservableProperty] private string _plantFlowerTypeText = "桃花";
@@ -305,6 +317,7 @@ public partial class PlantSettingsViewModel : ObservableObject
             .Where(c => c is { Rare: false, IsAllowed: true })
             .Select(c => c.Seed).Distinct().ToArray();
         SaveIfNotEchoing("plant_harvest_allowed", allowed);
+        OnPropertyChanged(nameof(HarvestSummaryText));
     }
 
     private async Task EnsurePresetsAsync(FaaProxy proxy)
@@ -406,6 +419,7 @@ public partial class PlantSettingsViewModel : ObservableObject
             _rebuilding = false;
         }
         UpdatePlantSeedLabel();
+        OnPropertyChanged(nameof(HarvestSummaryText));
     }
 
     private void SaveIfNotEchoing(string key, object? value)

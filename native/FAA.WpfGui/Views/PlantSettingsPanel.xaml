@@ -7,7 +7,7 @@
         <Separator Margin="0,0,0,8"/>
 
         <!-- ===== 选种 ===== -->
-        <TextBlock Text="选种" Foreground="{StaticResource TextBrush}" FontWeight="Bold" Margin="0,0,0,4"/>
+        <TextBlock Text="选种" Style="{StaticResource SectionTitle}"/>
         <Grid Margin="0,3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="150"/>
@@ -15,6 +15,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="选种模式" Style="{StaticResource RowLabel}"/>
             <ComboBox Grid.Column="1" Width="150" HorizontalAlignment="Left"
+                      Style="{StaticResource DarkComboBox}"
                       SelectedIndex="{Binding PlantSeedModeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="手动输入全称"/>
                 <ComboBoxItem Content="预设选择"/>
@@ -38,9 +39,11 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="预设种子" Style="{StaticResource RowLabel}"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <ComboBox Width="105" ItemsSource="{Binding PlantFlowers}"
+                <ComboBox Width="105" Style="{StaticResource DarkComboBox}"
+                          ItemsSource="{Binding PlantFlowers}"
                           SelectedItem="{Binding PlantFlower, Mode=TwoWay}"/>
-                <ComboBox Width="120" Margin="8,0,0,0" ItemsSource="{Binding PlantColors}"
+                <ComboBox Width="120" Margin="8,0,0,0" Style="{StaticResource DarkComboBox}"
+                          ItemsSource="{Binding PlantColors}"
                           DisplayMemberPath="Display"
                           SelectedItem="{Binding PlantColor, Mode=TwoWay}"/>
             </StackPanel>
@@ -48,8 +51,7 @@
         <TextBlock Text="{Binding PlantSeedLabel}" Style="{StaticResource MutedText}" Margin="150,2,0,0"/>
 
         <!-- ===== 数量与购买 ===== -->
-        <TextBlock Text="数量与购买" Foreground="{StaticResource TextBrush}" FontWeight="Bold"
-                   Margin="0,10,0,4"/>
+        <TextBlock Text="数量与购买" Style="{StaticResource SectionTitle}" Margin="0,10,0,8"/>
         <Grid Margin="0,3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="150"/>
@@ -57,6 +59,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="数量模式" Style="{StaticResource RowLabel}"/>
             <ComboBox Grid.Column="1" Width="160" HorizontalAlignment="Left"
+                      Style="{StaticResource DarkComboBox}"
                       SelectedIndex="{Binding PlantCountModeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="固定数量"/>
                 <ComboBoxItem Content="自动上限 (auto)"/>
@@ -102,30 +105,14 @@
             </StackPanel>
         </Grid>
 
-        <!-- ===== 收获保护 ===== -->
-        <TextBlock Text="收获保护" Foreground="{StaticResource TextBrush}" FontWeight="Bold"
-                   Margin="0,10,0,2"/>
+        <!-- ===== 收获保护(2026-11-21: 明细移入二级窗口, 面板只留摘要与入口) ===== -->
+        <TextBlock Text="收获保护" Style="{StaticResource SectionTitle}" Margin="0,10,0,8"/>
         <TextBlock Text="允许不授粉直接收获；未勾选的花色默认受保护。"
-                   Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
-        <ItemsControl ItemsSource="{Binding HarvestFlowers}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel Margin="0,3,0,0">
-                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}"
-                                   FontWeight="SemiBold"/>
-                        <ItemsControl ItemsSource="{Binding Colors}" Margin="14,1,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding Display}"
-                                              IsChecked="{Binding IsAllowed, Mode=TwoWay}"
-                                              IsEnabled="{Binding IsEnabled}" Margin="0,1"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                   Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+        <Button Content="管理收获保护…" Style="{StaticResource DarkButton}" HorizontalAlignment="Left"
+                Click="OnOpenHarvestProtection"
+                ToolTip="打开二级窗口勾选允许直接收获的花色（稀有花色强制保护）"/>
+        <TextBlock Text="{Binding HarvestSummaryText}" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
 
         <!-- ===== 状态 ===== -->
         <TextBlock Text="改动下次「开始一轮」生效；稀有种子不可购买，购买开关会被强制关闭。"
@@ -133,10 +120,10 @@
         <TextBlock Text="{Binding SaveStatusText}" Margin="0,4,0,0">
             <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                    <Setter Property="Foreground" Value="{StaticResource OkBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource OkBrush}"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding SaveStatusIsError}" Value="True">
-                            <Setter Property="Foreground" Value="{StaticResource ErrBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource ErrBrush}"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

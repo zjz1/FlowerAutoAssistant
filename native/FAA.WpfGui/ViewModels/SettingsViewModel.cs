@@ -267,6 +267,13 @@ public partial class SettingsViewModel : ObservableObject
 
     // ==================== 卡片三: 界面(回显来自 /api/status, webui 同口径) ====================
 
+    // 界面主题（2026-11-21）：WPF 本地偏好，立即生效并写入 %LOCALAPPDATA%\FAA\ui_prefs.json；
+    // 不写后端 config、不影响 WebUI。默认深色（0=深色 / 1=浅色）。
+    [ObservableProperty]
+    private int _themeIndex = ThemeManager.IsLight ? 1 : 0;
+
+    partial void OnThemeIndexChanged(int value) => ThemeManager.SetLight(value == 1);
+
     [ObservableProperty]
     private bool _confirmPageClose = true;
 
@@ -332,8 +339,9 @@ public partial class SettingsViewModel : ObservableObject
         "「使用缓存位置」只管自动学到的历史坐标; 流程里人工写死的兜底坐标仍生效。改动即时保存, 下次「开始一轮」生效。\n" +
         "「OCR 线程数」为每 ONNX 会话推理线程数(默认 2; 0=不限制即吃满全部物理核), 改后需重启服务生效(会话在引擎启动时创建)。";
 
-    /// <summary>界面卡片注释(webui.html:261,266 浓缩)。</summary>
+    /// <summary>界面卡片注释(webui.html:261,266 浓缩 + 2026-11-21 主题说明)。</summary>
     public string UiNote =>
+        "「界面主题」只影响原生窗口，选择保存在本机(%LOCALAPPDATA%\\FAA\\ui_prefs.json)，WebUI 不受影响。\n" +
         "开启后, 关闭窗口会弹原生确认框防误触; 关掉后不再提醒。流程运行中即使设了不再提醒仍会强制确认(契约2)。\n" +
         "出错时的全量 OCR + 截图缓存在 data/fail_cache/(当场写盘, 跨服务重启保留), 系统不会自动删除; 只有打开时若\n" +
         "缓存 ≥ 本阈值才弹提醒由你选清理范围。清理只删图片, 存证记录永久保留在 index.jsonl。";

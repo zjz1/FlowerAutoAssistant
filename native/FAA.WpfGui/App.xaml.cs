@@ -7,7 +7,7 @@ namespace FAA.WpfGui;
 
 /// <summary>
 /// 应用入口。五种启动模式:
-///   默认: --page home|log|settings|debug|flow|about 预选页(缺省 home), --port N 指定服务端口(缺省 8765, 供联调用);
+///   默认: --page home|log|settings|debug|flow|tools|about 预选页(缺省 home), --port N 指定服务端口(缺省 8765, 供联调用);
 ///         --api-base &lt;url&gt; 覆盖默认 base url(批 21: 直连指定服务, 跳过探测/托管, 调试/连 Mock 用);
 ///         手动创建 MainWindow 显示(三态探测/服务托管在 MainWindow.Loaded 后台进行, 不阻塞窗口显示)。
 ///   --probe-test &lt;outfile&gt; [--probe-ports ...] [--probe-expect ...]
@@ -73,6 +73,8 @@ public partial class App : Application
                     return;
                 }
                 // 解析 --page / --port / --api-base → 手动建窗(--api-base 批 21: 直连指定服务, 调试/连 Mock)
+                // 主题须在建窗前应用: 读取本机偏好并改写 App.xaml 画刷, 避免先深后浅闪烁
+                Services.ThemeManager.Initialize();
                 var page = ParsePage(e.Args);
                 var port = ParsePort(e.Args);
                 var apiBase = ParseApiBase(e.Args);
@@ -309,7 +311,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 解析 --page home|log|settings|debug|flow|about(预选页; 非法/缺省回落 home)。
+    /// 解析 --page home|log|settings|debug|flow|tools|about(预选页; 非法/缺省回落 home)。
     /// 支持 "--page log" 与 "--page=log" 两种写法。
     /// </summary>
     private static string ParsePage(string[] args)
@@ -326,7 +328,7 @@ public partial class App : Application
                 if (value is not null)
                 {
                     var v = value.Trim().ToLowerInvariant();
-                    if (v is "home" or "log" or "settings" or "debug" or "flow" or "about")
+                    if (v is "home" or "log" or "settings" or "debug" or "flow" or "tools" or "about")
                     {
                         return v;
                     }

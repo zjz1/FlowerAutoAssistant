@@ -139,15 +139,7 @@
           ],
           "else": [] },
 
-        { "_note": "===== 功能4: 购买种子(独立功能, 手动单跑) =====" },
-        { "type": "if_config",
-          "key": "plant_buy_seed",
-          "value": true,
-          "default": false,
-          "then": [
-              { "_note": "购买种子已实现为独立流程 flows/flow_buy_seed.json(步骤 buy_seed); 按用户 2026-11-17 定稿不挂进种植任务, 故本开关仅保留占位, 开启不在此处执行动作。" }
-          ],
-          "else": [] },
+        { "_note": "===== 功能4: 购买种子(2026-11-22 已迁到「小工具」页, 本流程不再保留空占位开关) =====" },
 
         { "type": "sleep", "seconds": 0.5 }
     ]

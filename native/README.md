@@ -13,6 +13,11 @@
 | `start_faa_native.bat` | 从仓库根启动 `native\dist\FAA.WpfGui.exe` |
 | `evidence/` | 批 21/22 的 UI 截图、SSE/API 自测证据（历史留存） |
 
+> **发布/启动唯一对齐路径（2026-11-22）**：`FAA.WpfGui\build_native.bat` 发布到 `native\dist`，
+> 根目录 `start_faa_native.bat` 也固定启动 `native\dist\FAA.WpfGui.exe`，两者一致。
+> `dotnet build -c Release` 生成的 `bin\Release\net8.0-windows\FAA.WpfGui.exe` 只是框架依赖的中间产物，
+> **不是**发布/启动目标；不要直接双击它来验证 UI。
+
 后端**不随本包**：使用正式版 `webui.py`（`python webui.py --port 8765`）或 `webui_app.py`；
 客户端支持 `--api-base http://127.0.0.1:8765` 直连。
 

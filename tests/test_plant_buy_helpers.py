@@ -21,9 +21,18 @@ class PlantResolveTests(unittest.TestCase):
 
     def test_search_keyword_is_base_flower(self):
         self.assertEqual(plant._resolve_seed("粉色桃花").search_kw, "桃花")
+        self.assertEqual(plant._resolve_seed("白色铃兰").search_kw, "铃兰")
 
     def test_unsupported_returns_none(self):
-        self.assertIsNone(plant._resolve_seed("白色铃兰"))
+        self.assertIsNone(plant._resolve_seed("紫色康乃馨"))
+
+    def test_lily_of_valley_supported(self):
+        # 2026-11-21: 数据库新增测试用花种，非稀有、cost=2
+        t = plant._resolve_seed("白色铃兰")
+        self.assertIsNotNone(t)
+        self.assertEqual(t.seed, "白色铃兰")
+        self.assertFalse(t.rare)
+        self.assertEqual(t.cost, 2)
 
     def test_calibrated_cost(self):
         # 2026-11-20: 桃花三色肥力消耗均确认为 2（数据库 cost_source=confirmed）

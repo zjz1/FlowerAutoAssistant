@@ -59,7 +59,8 @@ public sealed record PlantColor(
     [property: JsonPropertyName("seed")] string Seed,
     [property: JsonPropertyName("rare")] bool Rare = false,
     [property: JsonPropertyName("cost")] int Cost = 2,
-    [property: JsonPropertyName("cost_source")] string? CostSource = null);
+    [property: JsonPropertyName("cost_source")] string? CostSource = null,
+    [property: JsonPropertyName("buy_name")] string? BuyName = null);
 
 /// <summary>POST /api/preflight —— 运行前开/关功能与风险汇总（2026-11-20）。</summary>
 public sealed record PreflightResult(

@@ -14,7 +14,7 @@
                 <StackPanel>
                     <TextBlock Text="运行单流程" Style="{StaticResource SectionTitle}"/>
                     <StackPanel Orientation="Horizontal">
-                        <ComboBox x:Name="FlowCombo" Width="280"
+                        <ComboBox x:Name="FlowCombo" Width="280" Style="{StaticResource DarkComboBox}"
                                   ItemsSource="{Binding Flows}"
                                   SelectedItem="{Binding SelectedFlow, Mode=TwoWay}"
                                   DisplayMemberPath="Display"/>
@@ -23,7 +23,7 @@
                     </StackPanel>
                     <TextBlock Text="流程运行在后台, 运行日志见「运行日志」页。" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
                     <TextBlock Text="{Binding RunStatusText}" Style="{StaticResource MutedText}" Margin="0,4,0,0"
-                               Foreground="{StaticResource OkBrush}"/>
+                               Foreground="{DynamicResource OkBrush}"/>
                 </StackPanel>
             </Border>
 
@@ -34,13 +34,13 @@
                     <ItemsControl ItemsSource="{Binding FlowTable}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="4,6">
+                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="4,6">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="200"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}"/>
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock Grid.Column="1" Text="{Binding File}" Style="{StaticResource MutedText}"
                                                    FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
                                     </Grid>
@@ -64,33 +64,33 @@
                                 <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="0,2">
                                     <Expander.Header>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
                                             <TextBlock Margin="10,0,0,0" VerticalAlignment="Center">
-                                                <Run Text="{Binding ButtonCount, Mode=OneWay}" Foreground="{StaticResource OkBrush}"/>
-                                                <Run Text=" 个按钮 · " Foreground="{StaticResource SubBrush}"/>
-                                                <Run Text="{Binding CategoriesSummary, Mode=OneWay}" Foreground="{StaticResource SubBrush}"/>
+                                                <Run Text="{Binding ButtonCount, Mode=OneWay}" Foreground="{DynamicResource OkBrush}"/>
+                                                <Run Text=" 个按钮 · " Foreground="{DynamicResource SubBrush}"/>
+                                                <Run Text="{Binding CategoriesSummary, Mode=OneWay}" Foreground="{DynamicResource SubBrush}"/>
                                             </TextBlock>
                                         </StackPanel>
                                     </Expander.Header>
                                     <ItemsControl ItemsSource="{Binding Buttons}" Margin="14,2,0,4">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+                                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="170"/>
                                                             <ColumnDefinition Width="110"/>
                                                             <ColumnDefinition Width="*"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}"/>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
                                                         <Border Grid.Column="1" HorizontalAlignment="Left"
-                                                                Background="#33373F" CornerRadius="3" Padding="6,1"
+                                                                Background="{DynamicResource NavActiveBrush}" CornerRadius="3" Padding="6,1"
                                                                 ToolTip="按钮分类">
                                                             <TextBlock Text="{Binding Category}" FontSize="11"
-                                                                       Foreground="{StaticResource SubBrush}"/>
+                                                                       Foreground="{DynamicResource SubBrush}"/>
                                                         </Border>
                                                         <TextBlock Grid.Column="2" Text="{Binding RelText}"
-                                                                   Foreground="{StaticResource OkBrush}" FontFamily="Consolas" FontSize="11"
+                                                                   Foreground="{DynamicResource OkBrush}" FontFamily="Consolas" FontSize="11"
                                                                    ToolTip="相对坐标/均值样本"/>
                                                     </Grid>
                                                 </Border>
@@ -106,7 +106,7 @@
                     <ItemsControl ItemsSource="{Binding KbCloseButtons}" Margin="0,8,0,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+                                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="170"/>
@@ -114,10 +114,10 @@
                                             <ColumnDefinition Width="140"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}"/>
-                                        <Border Grid.Column="1" HorizontalAlignment="Left" Background="#4A2C2C"
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                                        <Border Grid.Column="1" HorizontalAlignment="Left" Background="{DynamicResource DangerTagBgBrush}"
                                                 CornerRadius="3" Padding="6,1">
-                                            <TextBlock Text="关闭按钮" FontSize="11" Foreground="{StaticResource ErrBrush}"/>
+                                            <TextBlock Text="关闭按钮" FontSize="11" Foreground="{DynamicResource ErrBrush}"/>
                                         </Border>
                                         <TextBlock Grid.Column="2" Text="{Binding Scene}" Style="{StaticResource MutedText}"/>
                                         <TextBlock Grid.Column="3" Text="{Binding Type}" Style="{StaticResource MutedText}"/>

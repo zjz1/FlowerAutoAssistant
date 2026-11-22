@@ -10,6 +10,12 @@
         { "name": "粉色", "seed": "粉色桃花", "rare": false, "cost": 2, "cost_source": "confirmed" },
         { "name": "绿色", "seed": "绿色桃花", "rare": true, "cost": 2, "cost_source": "confirmed" }
       ]
+    },
+    {
+      "name": "铃兰",
+      "colors": [
+        { "name": "白色", "seed": "白色铃兰", "rare": false, "cost": 2, "cost_source": "confirmed" }
+      ]
     }
   ]
 }

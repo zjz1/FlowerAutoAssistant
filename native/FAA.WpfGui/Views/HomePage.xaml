@@ -22,7 +22,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource TextBrush}"
+                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}"
                                FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding Desc}" Style="{StaticResource MutedText}" Margin="0,1,8,0"/>
                 </StackPanel>
@@ -31,7 +31,7 @@
                     <StackPanel Orientation="Horizontal" x:Name="SwPanel" VerticalAlignment="Center">
                         <CheckBox IsChecked="{Binding BoolValue, Mode=TwoWay}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding SwitchText}" Margin="5,0,0,0" VerticalAlignment="Center"
-                                   Foreground="{StaticResource SubBrush}"/>
+                                   Foreground="{DynamicResource SubBrush}"/>
                     </StackPanel>
                     <!-- text 形态: 输入框(LostFocus 提交=webui change 语义) -->
                     <TextBox x:Name="TxtBox" Width="110" Style="{StaticResource DarkTextBox}"
@@ -72,8 +72,7 @@
                     <ItemsControl ItemsSource="{Binding Modules}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="RowBd" Background="{StaticResource Panel2Brush}" CornerRadius="4"
-                                        Padding="10,7" Margin="0,0,0,6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                                <Border x:Name="RowBd" Style="{StaticResource TaskRow}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -84,7 +83,7 @@
                                                   IsEnabled="{Binding CanToggle}" VerticalAlignment="Center"
                                                   ToolTipService.ShowOnDisabled="True">
                                             <CheckBox.Style>
-                                                <Style TargetType="CheckBox">
+                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Setter Property="ToolTip" Value=""/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsRunningModule}" Value="True">
@@ -95,7 +94,7 @@
                                             </CheckBox.Style>
                                         </CheckBox>
                                         <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
                                             <TextBlock Text="{Binding Flow}" Style="{StaticResource MutedText}" FontFamily="Consolas"/>
                                         </StackPanel>
                                         <Button Grid.Column="2" Content="⚙" Style="{StaticResource GearButton}"
@@ -115,7 +114,7 @@
                                 </Border>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsRunningModule}" Value="True">
-                                        <Setter TargetName="RowBd" Property="BorderBrush" Value="{StaticResource WarnBrush}"/>
+                                        <Setter TargetName="RowBd" Property="BorderBrush" Value="{DynamicResource WarnBrush}"/>
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
@@ -195,8 +194,8 @@
 
                             <!-- 契约1: 锁定横幅(运行中模块的面板顶部提示) -->
                             <Border CornerRadius="4" Padding="8,6" Margin="0,0,0,8"
-                                    BorderBrush="{StaticResource WarnBrush}" BorderThickness="1"
-                                    Background="#33F2B04C">
+                                    BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1"
+                                    Background="{DynamicResource WarnTintBrush}">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -208,13 +207,13 @@
                                     </Style>
                                 </Border.Style>
                                 <TextBlock Text="{Binding LockBannerText}" TextWrapping="Wrap"
-                                           Foreground="{StaticResource WarnBrush}"/>
+                                           Foreground="{DynamicResource WarnBrush}"/>
                             </Border>
 
                             <TextBlock Margin="0,0,0,4">
-                                <Run Text="{Binding SelectedModule.Name, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/>
-                                <Run Text=" · " Foreground="{StaticResource SubBrush}"/>
-                                <Run Text="{Binding SelectedModule.Flow, Mode=OneWay}" Foreground="{StaticResource SubBrush}"/>
+                                <Run Text="{Binding SelectedModule.Name, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/>
+                                <Run Text=" · " Foreground="{DynamicResource SubBrush}"/>
+                                <Run Text="{Binding SelectedModule.Flow, Mode=OneWay}" Foreground="{DynamicResource SubBrush}"/>
                             </TextBlock>
 
                             <!-- 设置行容器: 运行中整体禁用(契约1: 面板全部锁定) -->
@@ -270,10 +269,10 @@
                                 <TextBlock Text="{Binding SaveStatusText}" Margin="0,0,8,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                                            <Setter Property="Foreground" Value="{StaticResource OkBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource OkBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding SaveStatusIsError}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource ErrBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource ErrBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>

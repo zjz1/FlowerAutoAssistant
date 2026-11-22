@@ -56,6 +56,15 @@ class _CollectMixin:
         return rows
 
     @staticmethod
+    def _desc_key(desc: str) -> str:
+        """任务描述归一化(仅用于底部收敛指纹, 不改留档原文): 去空白/装饰符/常见标点。
+
+        2026-11-22: OCR 对同一任务可能给出尾标点/引号/括号变体; 直接用原文做指纹会让
+        「连续两屏任务名一致」失效, 空滚到 max_rounds。归一化只影响收敛判断, 不影响采集行。
+        """
+        return re.sub(r"[\s·+*★?？!！~“”\"'，,。.、；;：:（）()【】\[\]<>《》]", "", str(desc))
+
+    @staticmethod
     def _merge_rows(acc: list, rows: list) -> None:
         """把本屏行分组并入「本次采集」的累计列表 (按 (desc, progress) 去重, 先见先留, 保持上→下顺序)。
 
@@ -265,7 +274,7 @@ class _CollectMixin:
             # 2026-11-21: 已领取成功后进度可能仍变化(其它模块完成), 只用 (desc,progress)
             # 指纹会继续空滚到 8 轮。连续两轮“无新领取 + 任务描述集合不变”即判到底。
             if use_pair:
-                desc_fp = frozenset(d for d, _p, _c in rows)
+                desc_fp = frozenset(self._desc_key(d) for d, _p, _c in rows)
                 if (prev_desc_fp is not None and prev_no_claim
                         and claimed == 0 and desc_fp == prev_desc_fp):
                     print(f"[领取] {label}: 连续两屏任务名一致且无新领取 -> 到底"

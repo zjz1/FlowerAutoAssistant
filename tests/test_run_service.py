@@ -77,6 +77,14 @@ class RunServiceTests(unittest.TestCase):
         self.assertEqual(captured["thread"], "faa-daily")
         self.assertIn("勾选 2 模块", captured["line"])
 
+    def test_current_name_tracks_start_and_clear(self):
+        """2026-11-22: 单流程/小工具运行名供 /api/status.current_module 兜底, 结束后清空。"""
+        with patch.object(run_service, "_spawn", lambda *a, **k: None):
+            run_service.start_flow({"name": "购买种子工具"}, "购买种子工具")
+        self.assertEqual(run_service.current_name(), "购买种子工具")
+        run_service.set_running(False)
+        self.assertIsNone(run_service.current_name())
+
     def test_spawn_connect_failure_skips_runner(self):
         """W2-001: connect() 返回 False 时不得启动 runner, running 必须回滚。"""
         class _OfflineEng:

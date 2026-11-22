@@ -330,7 +330,9 @@ class _FlowExecMixin:
         if step.get("category") and (
                 s_type in ("click_text", "click_rel", "click_account_tail")):
             self._step_category = step["category"]
-        if s_type == "wait_text":
+        if s_type == "launch_app":
+            self._step_launch_app(step, kws, pad, indent)
+        elif s_type == "wait_text":
             self._step_wait_text(step, kws, pad, indent)
         elif s_type == "dump_frame":
             self._step_dump_frame(step, kws, pad, indent)

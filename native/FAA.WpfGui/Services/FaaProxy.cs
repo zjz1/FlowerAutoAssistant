@@ -208,6 +208,17 @@ public sealed class FaaProxy
     public Task<ProxyResult<RunResult>> RunAsync(string flow, string mode = "use", CancellationToken ct = default)
         => PostAsync<RunResult>("api/run", new Dictionary<string, object?> { ["flow"] = flow, ["mode"] = mode }, ct);
 
+    /// <summary>POST /api/run_buy_seed —— 小工具页「购买种子」一次性运行(复用 buy_seed 步骤)。</summary>
+    public Task<ProxyResult<RunResult>> RunBuySeedAsync(string seed, int count, int times,
+        string mode = "use", CancellationToken ct = default)
+        => PostAsync<RunResult>("api/run_buy_seed", new Dictionary<string, object?>
+        {
+            ["seed"] = seed,
+            ["count"] = count,
+            ["times"] = times,
+            ["mode"] = mode,
+        }, ct);
+
     /// <summary>
     /// POST /api/run_daily {selected, mode, finish_action} —— 按勾选模块跑每日编排(webui.py _run_daily_sel 1000 行)。
     /// finish_action=完成后动作: none=无动作 / close_client=完成后关闭客户端。
@@ -261,6 +272,7 @@ public sealed class FaaProxy
     public static readonly string[] SetConfigKeys =
     [
         "enable_switch", "target_tail",          // startup ⚙(936-940)
+        "app_package", "app_activity",           // startup 自动打开小花仙(2026-11-22)
         "claim_online", "claim_party", "claim_hb", "claim_fairyland",  // claim ⚙(2026-11-17 花仙乐园)
         "enable_water", "enable_shine", "enable_mine", "enable_rabbit", "enable_pollin",  // social ⚙(948-959)
         "plant_flower", "plant_flower_type", "plant_pollinate", "plant_harvest", "plant_buy_seed",  // plant ⚙(2026-11-16 四功能)

@@ -97,6 +97,7 @@ public partial class HomeModuleVm : ObservableObject
     {
         "plant_flower_type", "plant_seed_mode", "plant_seed_preset",
         "plant_count_mode", "plant_count", "plant_buy_missing", "plant_auto_buy",
+        "plant_buy_seed",   // 2026-11-22: 购买种子工具已迁到「小工具」页, 不在种植 ⚙ 重复显示
     };
 
     public string Id { get; }

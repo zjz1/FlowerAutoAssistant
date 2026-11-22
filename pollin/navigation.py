@@ -384,6 +384,23 @@ def _ensure_home_walk(eng: EnginePort):
                 save_escape_evidence(eng, "fashion_page")
                 return False
             continue
+        # 2026-11-22: 国家花园等普通户外界面底栏可能只有「家园/地图/动作/拍摄/世界」而没有「社交」,
+        # 归位不能依赖场景名。这里用通用按钮兜底: 右下角「家园」在屏即点击回家。
+        pt_home = eng.locate(["家园"], img=img,
+                             region_rel=[0.85, 0.88, 1.0, 1.0], min_score=0.5)
+        if pt_home is not None:
+            print(f"  [主界面] 户外底栏「家园」在屏 -> 点击回家 ({pt_home.x},{pt_home.y})")
+            eng.click_abs(pt_home.x, pt_home.y)
+            if wait_screen_change(eng, img, desc="点家园回家"):
+                stale = 0
+                continue
+            print("  [主界面] 「家园」点击后画面无变化")
+            stale += 1
+            if stale >= 2:
+                print("  [主界面] 连续 2 个退出动作画面均无变化, 如实放弃归位")
+                save_escape_evidence(eng, "outdoor_home")
+                return False
+            continue
         # ⚠ 主 agent 修复 Bug③(里程碑 93): 未识别场景分支原先**只有角区档**(click_top_right_close:
         #   角区模板 — 本事故里 close_family 0.705<0.92 / close_corner_pink 0.647<0.65 全 MISS —
         #   然后盲点角区中心 (1216,57)), 对「真钮在角区外且需标题锚点」的面板(如 在线礼包 真钮 (1105,97),

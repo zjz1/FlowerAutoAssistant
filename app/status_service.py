@@ -37,7 +37,9 @@ def status() -> dict:
         "flow_dir": str(BASE / "flows"),
         "debug_click": bool(getattr(eng, "debug_click", False)),
         "running": run_service.running(),
-        "current_module": getattr(eng, "current_module", None),
+        # 2026-11-22: 单流程/小工具不是 run_module, engine.current_module 为空;
+        # 用 run_service.current_name() 兜底, 避免 WPF 顶栏显示「运行中: 未知」。
+        "current_module": getattr(eng, "current_module", None) or run_service.current_name(),
         "confirm_page_close": bool(eng.config.get("confirm_page_close", True)),
         "minimize_to_tray": bool(eng.config.get("minimize_to_tray", False)),
         "ui_build": ui_build(),

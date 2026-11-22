@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""种植模块：种植花朵（桃花系）+ 花朵收获。
+"""种植模块：种植花朵（数据库驱动：桃花/铃兰等）+ 花朵收获。
 
 阶段0「确保在自己家园」在 flow_plant.json；本模块负责：
   种植：一键种植 → 采集天气/肥力/已选 → 按 plant_flower_type 搜索基础花名
@@ -1522,6 +1522,13 @@ def _run_plant_harvest(eng: EnginePort, state) -> bool:
         return False
 
     _close_reward_popup(eng)
+
+    # 2026-11-22: 奖励弹窗关闭后游戏可能已自动关闭种植面板; 面板不在时不再找「照料」,
+    # 避免必然 MISS + 两张无关存证。
+    if eng.locate(["照料"], region_rel=HARVEST_LEFT_NAV_REGION,
+                  need_refine=False, log_miss=False) is None:
+        print("[收获] ===== 花朵收获完成(种植面板已关闭) =====")
+        return True
 
     # 诊断: 回照料页读 x 是否减少
     if _click_left_nav(eng, "照料"):

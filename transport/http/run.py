@@ -70,6 +70,54 @@ class RunRoutes:
             return self._send_json({"error": "已有流程在运行, 请先停止"}, 409)
         return self._send_json({"ok": True, "started": name})
 
+    def _run_buy_seed(self):
+        """POST /api/run_buy_seed —— 小工具页「购买种子」一次性运行。
+
+        复用 buy_seed 步骤与 run_service 运行通道(互斥/日志/后台线程)，不复制购买逻辑。
+        参数: seed=种子名或购买名(白色铃兰 / 白色铃兰种子), count/times=1~99, mode=use|test。
+        """
+        data = self._read_json()
+        seed = str(data.get("seed", "") or "").strip()
+        mode = str(data.get("mode", "use") or "use")
+        if mode not in ("use", "test"):
+            return self._send_json({"error": f"mode 仅接受 use|test, 收到: {mode!r}"}, 400)
+        count = data.get("count", 1)
+        times = data.get("times", 1)
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 99:
+            return self._send_json({"error": "count 须为 1~99 的整数"}, 400)
+        if isinstance(times, bool) or not isinstance(times, int) or not 1 <= times <= 99:
+            return self._send_json({"error": "times 须为 1~99 的整数"}, 400)
+        if not seed:
+            return self._send_json({"error": "seed 不能为空"}, 400)
+        from plant import load_presets
+        try:
+            seeds = load_presets()["seeds"]
+        except ValueError as e:  # noqa: BLE001
+            return self._send_json({"error": f"种子库不可用: {e}"}, 500)
+        target = None
+        for info in seeds.values():
+            if seed in (info["seed"], info.get("buy_name")):
+                target = info
+                break
+        if target is None:
+            return self._send_json(
+                {"error": f"种子不在种子库: {seed}；可选：{'、'.join(s['buy_name'] for s in seeds.values())}"},
+                400)
+        if target.get("rare"):
+            return self._send_json({"error": f"稀有种子不可购买: {target['seed']}"}, 400)
+        name = "购买种子工具"
+        flow = {
+            "name": name,
+            "steps": [{"type": "buy_seed", "seed": target.get("buy_name") or (target["seed"] + "种子"),
+                       "count": count, "times": times}],
+        }
+        try:
+            _set_mode(mode)
+            run_service.start_flow(flow, name)
+        except run_service.RunConflict:
+            return self._send_json({"error": "已有流程在运行, 请先停止"}, 409)
+        return self._send_json({"ok": True, "started": name})
+
     def _stop(self):
         request_stop()
         log_append("[stop] 已请求停止当前所有流程 (WebUI 服务保持运行)")

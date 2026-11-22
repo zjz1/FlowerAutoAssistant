@@ -60,8 +60,16 @@ public static class DialogService
             MaxHeight = 460,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
-        var ok = new Button { Content = "确认", Width = 88, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "取消", Width = 88, IsCancel = true };
+        var ok = new Button
+        {
+            Content = "确认", Width = 88, IsDefault = true, Margin = new Thickness(0, 0, 8, 0),
+            Style = AppStyle("PrimaryButton"),
+        };
+        var cancel = new Button
+        {
+            Content = "取消", Width = 88, IsCancel = true,
+            Style = AppStyle("DarkButton"),
+        };
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -153,6 +161,7 @@ public static class DialogService
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
+            Background = AppBrush("BgBrush") ?? new SolidColorBrush(Color.FromRgb(0x1E, 0x1F, 0x22)),
         };
         // 属主仅在主窗可见时挂(隐藏到托盘时不挂, 避免进度窗随隐藏属主一起不可见)
         var own = owner ?? Application.Current?.MainWindow;
@@ -167,6 +176,9 @@ public static class DialogService
 
     /// <summary>应用级资源画刷(DialogService 自建进度窗用): 取不到时由调用处给同色兜底值。</summary>
     private static Brush? AppBrush(string key) => Application.Current?.TryFindResource(key) as Brush;
+
+    /// <summary>应用级样式(自建确认框按钮用): 取不到时回退系统默认外观。</summary>
+    private static Style? AppStyle(string key) => Application.Current?.TryFindResource(key) as Style;
 
     /// <summary>进度窗句柄: Report 改文案 / Close 收尾(Dispose 等价 Close); 经创建线程 Dispatcher 调度, 线程安全。</summary>
     public sealed class ProgressHandle : IDisposable

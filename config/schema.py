@@ -24,6 +24,12 @@ _CONFIG_KEYS: dict[str, dict] = {
     "target_tail": dict(
         type="text", log_line=1, log_label="目标尾部", log_fmt="raw", log_cond="switch_now",
         meta=("目标账号尾部", "匹配 abc****de 的末尾数字"), meta_default=""),
+    # 2026-11-22: 启动模块自动打开小花仙(不依赖 OCR 点图标)。
+    # app_package 为空 = 跳过自动启动, 保持旧行为(需手动先打开游戏)。
+    "app_package": dict(
+        type="text", meta=("应用包名", "自动打开小花仙的包名; 留空=不自动启动(需手动开游戏)"), meta_default=""),
+    "app_activity": dict(
+        type="text", meta=("启动 Activity(可选)", "留空用 Launcher Intent(monkey); 仅原生 Activity 需要"), meta_default=""),
     # claim ⚙ 三键: 日志 .get 不带默认值(改前原形态; 缺键时 None → 「关」)
     "claim_online": dict(
         type="bool", log_line=2, log_label="领取奖励功能1在线礼包", log_fmt="sw",
@@ -190,7 +196,7 @@ _CONFIG_KEYS: dict[str, dict] = {
 # 前两项已接入, 其余三项占位默认关闭。
 _MODULE_SETTINGS: dict[str, tuple[str, ...]] = {
     "claim": ("claim_online", "claim_party", "claim_hb", "claim_fairyland"),
-    "startup": ("enable_switch", "target_tail"),
+    "startup": ("enable_switch", "target_tail", "app_package", "app_activity"),
     "plant": ("plant_flower", "plant_flower_type", "plant_seed_mode", "plant_seed_preset",
               "plant_count_mode", "plant_count", "plant_buy_missing", "plant_auto_buy",
               "plant_pollinate", "plant_harvest", "plant_buy_seed"),
@@ -240,6 +246,8 @@ DEFAULTS: dict[str, object] = {
     "schema_version": 3,
     "enable_switch": False,
     "target_tail": "",
+    "app_package": "",
+    "app_activity": "",
     "claim_online": True,
     "claim_party": True,
     "claim_hb": False,
@@ -283,7 +291,8 @@ DEFAULTS: dict[str, object] = {
 
 # ---- 示例配置键序（保持既有顺序；OCR 两项追加在末尾） ----
 EXAMPLE_ORDER: tuple[str, ...] = (
-    "enable_switch", "target_tail", "claim_online", "claim_party", "enable_shine",
+    "enable_switch", "target_tail", "app_package", "app_activity",
+    "claim_online", "claim_party", "enable_shine",
     "enable_mine", "enable_rabbit", "enable_water", "enable_pollin", "enable_like",
     "enable_hot_sale", "enable_baobao", "enable_baobao_buy", "plant_flower",
     "plant_flower_type", "plant_seed_mode", "plant_seed_preset", "plant_count_mode",

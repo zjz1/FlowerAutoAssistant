@@ -42,6 +42,8 @@ def parse_args():
     p.add_argument("--adb", default=ADB_PATH, help="adb 可执行文件路径")
     p.add_argument("--interval", type=float, default=1.0, help="每轮循环之间间隔秒 (默认 1.0)")
     p.add_argument("--tail", default=None, help="切换账号目标账户尾部数字 (覆盖 data/config.json 的 target_tail, 默认 None=用配置)")
+    p.add_argument("--app-package", default=None, help="启动模块自动打开小花仙的包名 (覆盖 app_package; 留空=不自动启动)")
+    p.add_argument("--app-activity", default=None, help="启动 Activity (覆盖 app_activity; 可选, 留空用 Launcher Intent)")
     p.add_argument("--list", action="store_true", help="列出可用流程并退出")
     return p.parse_args()
 
@@ -66,6 +68,12 @@ def main():
     if args.tail is not None:
         eng.config["target_tail"] = str(args.tail)
         print(f"[配置] 切换账号目标账户尾部: {args.tail}")
+    if args.app_package is not None:
+        eng.config["app_package"] = str(args.app_package)
+        print(f"[配置] 自动打开小花仙包名: {args.app_package or '(空=不自动启动)'}")
+    if args.app_activity is not None:
+        eng.config["app_activity"] = str(args.app_activity)
+        print(f"[配置] 自动打开小花仙 Activity: {args.app_activity or '(空=Launcher Intent)'}")
     if not eng.connect():
         print("[错误] 连接模拟器失败, 请确认模拟器已启动且 ADB 可用")
         return
