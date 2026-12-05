@@ -43,9 +43,11 @@
                                    Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- 连接状态徽章(圆点+文字同色) -->
+                    <!-- 连接状态徽章(圆点+文字同色; 仅信息展示, 点击跳转 设置→连接 查看详情/恢复) -->
                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="10,4">
+                            BorderThickness="1" CornerRadius="10" Padding="10,4"
+                            Cursor="Hand" ToolTip="点击查看「设置 → 连接」连接状态与恢复操作"
+                            MouseLeftButtonUp="OnConnBadgeClick">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="8" Height="8" Margin="0,0,6,0"
                                      Fill="{Binding ConnDotBrush}" VerticalAlignment="Center"/>

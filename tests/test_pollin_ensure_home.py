@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pollin import navigation as nav
-from tests.fake_engine import point
+from ocr_engine import OCREngine
+from tests.fake_engine import block, point
 
 
 class _OutdoorHomeFake:
@@ -71,6 +72,80 @@ class SceneRegistryNationalGardenRemovalTests(unittest.TestCase):
             c.get("op") == "absent" and "国家花园" in c.get("kws", [])
             for c in home_conds
         ))
+
+
+class HomeSceneEventGardenTests(unittest.TestCase):
+    """2026-12-02: 好友花园事件变体(无菜单/一键种植, 以「一键施肥」为锚点)不再漏判。"""
+
+    def _rule(self):
+        path = Path(__file__).resolve().parents[1] / "flows" / "common" / "scenes.json"
+        return json.loads(path.read_text(encoding="utf-8"))["scenes"]["家园界面"]["rule"]
+
+    def _hit(self, texts):
+        eng = object.__new__(OCREngine)
+        eng.screen_w, eng.screen_h = 1280, 720
+        blocks = [block(t, 640, 360) for t in texts]
+        return eng._eval_rule(self._rule(), blocks)
+
+    def test_normal_home_still_hits(self):
+        self.assertTrue(self._hit(["菜单", "快捷操作", "种植箱", "离开"]))
+
+    def test_event_garden_with_fertilize_anchor_hits(self):
+        # 11-29 L857 实读: 爱心国花园 / 一键施肥 + 家园 5 钮(无菜单/一键种植)
+        self.assertTrue(self._hit(
+            ["一键施肥", "园艺店", "地图", "快捷操作", "离开", "种植箱"]))
+
+    def test_fertilize_without_enough_buttons_misses(self):
+        self.assertFalse(self._hit(["一键施肥", "园艺店", "地图"]))
+
+
+class _GardenFake:
+    def __init__(self):
+        self.screen_w = 1280
+        self.screen_h = 720
+        self.clicks = []
+        self.scenes = []
+
+    def screenshot(self):
+        return object()
+
+    def locate(self, texts, **kwargs):
+        if tuple(texts) == ("离开",):
+            return point(1115, 685)
+        return None
+
+    def click_abs(self, x, y):
+        self.clicks.append((int(x), int(y)))
+
+    def click_text(self, texts):
+        return False
+
+    def set_scene(self, name):
+        self.scenes.append(name)
+
+
+class LeaveGardenRetryTests(unittest.TestCase):
+    """2026-12-02: 画面变化但仍在花园时继续重试, 不再固定等满 10s。"""
+
+    def test_still_in_garden_after_change_retries(self):
+        eng = _GardenFake()
+        with patch.object(nav, "stop_requested", return_value=False), \
+             patch.object(nav, "in_garden", side_effect=[True, True, True, False, False]), \
+             patch.object(nav, "wait_screen_change", return_value=True), \
+             patch.object(nav, "wait_until", return_value=True) as wait:
+            self.assertTrue(nav.leave_garden(eng))
+        self.assertEqual(len(eng.clicks), 2)
+        wait.assert_called_once()
+
+    def test_still_in_garden_after_three_attempts_returns_without_10s_wait(self):
+        eng = _GardenFake()
+        with patch.object(nav, "stop_requested", return_value=False), \
+             patch.object(nav, "in_garden", return_value=True), \
+             patch.object(nav, "wait_screen_change", return_value=True), \
+             patch.object(nav, "wait_until") as wait:
+            self.assertFalse(nav.leave_garden(eng))
+        self.assertEqual(len(eng.clicks), 3)
+        wait.assert_not_called()
 
 
 if __name__ == "__main__":

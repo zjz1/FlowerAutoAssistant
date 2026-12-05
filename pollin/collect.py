@@ -12,7 +12,9 @@ import time
 from core.ports import EnginePort
 from ocr_engine import stop_requested
 
-from .constants import BASE, HOUSE_DX_REL, HOUSE_DY_REL, QUICK_ACTION_REGION
+from .constants import (BASE, HOUSE_DX_REL, HOUSE_DY_REL, MERGE_Y_REL,
+                        QUICK_ACTION_REGION)
+from .list_panel import scan_marks
 from .navigation import ensure_home, in_garden, in_list, wait_enter_garden
 from .popups import (dismiss_no_pollen_popup, dismiss_reward_popup,
                      escape_overlay, no_pollen_popup)
@@ -60,6 +62,40 @@ def _no_pollen_after_timeout(eng: EnginePort, img) -> bool:
     print("    [采集] 5s 无显著帧差, 但「没有花粉」提示框在屏 -> 按 empty 处理")
     dismiss_no_pollen_popup(eng, img)
     return True
+
+
+def _retry_with_fresh_mark(eng: EnginePort, x, y) -> bool:
+    """三次同坐标点击被吞后的兜底: 重扫当前好友列表, 用最近的绿花标记重算家园图标再点一次。
+
+    2026-12-02: 11-29 日志 L655-677 / L964-986 两个槽位连续 3 次点击均停在好友列表,
+    原实现只用最初扫描坐标 (x,y) 重试; 列表刷新/输入队列延迟后坐标可能已偏移。
+    这里只做**一次**重扫兜底: 找不到邻近标记或仍失败即返回 False, 交外层记 fail,
+    不无限重试(防假标记重试风暴)。
+    """
+    img = eng.screenshot()
+    if not in_list(eng, img):
+        return False
+    try:
+        fresh = scan_marks(eng, img)
+    except Exception as e:  # noqa: BLE001
+        print(f"    [采集] 重扫可采粉标记失败(不影响本轮): {e}")
+        return False
+    if not fresh:
+        return False
+    y_thr = MERGE_Y_REL * (eng.screen_h or 1)
+    x_thr = 0.05 * (eng.screen_w or 1)
+    near = [(mx, my) for mx, my in fresh
+            if abs(my - y) <= y_thr and abs(mx - x) <= x_thr]
+    if not near:
+        return False
+    nx, ny = min(near, key=lambda p: abs(p[1] - y))
+    hx = nx + int(HOUSE_DX_REL * eng.screen_w)
+    hy = ny + int(HOUSE_DY_REL * eng.screen_h)
+    print(f"    [采集] 三次点击被吞, 重扫标记后兜底重试 ({hx},{hy}) "
+          f"(绿花角标 {nx},{ny})")
+    wait_stable(eng, 1.5)
+    eng.click_abs(hx, hy)
+    return wait_enter_garden(eng, 15, desc="进入好友花园(重扫坐标兜底)")
 
 
 def collect_one(eng: EnginePort, x, y):
@@ -112,7 +148,10 @@ def collect_one(eng: EnginePort, x, y):
         ensure_home(eng)
         break
     if not entered:
-        return "fail"
+        # 三次同坐标均被吞 -> 重扫当前页标记, 用最新坐标再试一次(2026-12-02)
+        if not _retry_with_fresh_mark(eng, x, y):
+            return "fail"
+        entered = True
     # 已站到好友花园: 声明场景 —— 这里与「自己家园主界面」的「快捷操作/社交/离开」同名同位置,
     # 不区分场景的话均值复核会拿主界面的历史坐标来比, 无法发现点偏。
     eng.set_scene("好友花园")
@@ -121,7 +160,9 @@ def collect_one(eng: EnginePort, x, y):
     opened = False
     for i in range(1, 4):
         click_btn_fine(eng, ["快捷操作"])
-        if wait_until(eng, lambda: has(eng, "采粉"), 5, desc=f"快捷操作菜单(第{i}次)"):
+        # 5s→8s(2026-12-02): 11-29 L444 / 12-01 L484,L716 首点后 5s 未读到「采粉」,
+        # 二次点击 2s 即中; 给输入队列/菜单动画多 3s 宽限, 减少一次多余点击。
+        if wait_until(eng, lambda: has(eng, "采粉"), 8, desc=f"快捷操作菜单(第{i}次)"):
             opened = True
             break
     if not opened:

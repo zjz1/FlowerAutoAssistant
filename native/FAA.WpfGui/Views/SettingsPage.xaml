@@ -23,6 +23,8 @@
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="40"/>
+                            <RowDefinition Height="40"/>
+                            <RowDefinition Height="40"/>
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="40"/>
                             <RowDefinition Height="40"/>
@@ -33,18 +35,43 @@
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AdbPath}" Style="{StaticResource RowValue}"/>
                         <TextBlock Grid.Row="2" Text="连接地址" Style="{StaticResource RowLabel}"/>
                         <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ConnectAddr}" Style="{StaticResource RowValue}"/>
-                        <TextBlock Grid.Row="3" Text="连接状态" Style="{StaticResource RowLabel}"/>
+                        <!-- 服务状态(服务层) + 重试入口: status 超时/服务不可达时就地恢复 -->
+                        <TextBlock Grid.Row="3" Text="服务状态" Style="{StaticResource RowLabel}"
+                                   ToolTip="WPF 与后端 HTTP 服务的关系; 状态接口超时但 health 正常时仍显示服务在运行"/>
                         <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{Binding ConnStateText}" Style="{StaticResource DarkButton}"
-                                    MinWidth="110" Command="{Binding ConnectCommand}"/>
+                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                                     Fill="{Binding ServiceStateBrush}"/>
+                            <TextBlock Text="{Binding ServiceStateText}" Foreground="{Binding ServiceStateBrush}"
+                                       VerticalAlignment="Center"/>
+                            <Button Content="重试" Style="{StaticResource DarkButton}" Padding="10,2" Margin="10,0,0,0"
+                                    Command="{Binding RetryServiceCommand}"
+                                    ToolTip="立即刷新服务状态(状态接口超时/服务不可达时使用; 执行中按钮禁用)"/>
                         </StackPanel>
-                        <TextBlock Grid.Row="4" Text="实机分辨率" Style="{StaticResource RowLabel}"
-                                   ToolTip="screen=实机分辨率(adb 直读); 引擎工作区可能按 MAA 长边缩放, 相对坐标不受影响"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ResolutionText}" Style="{StaticResource RowValue}"/>
-                        <!-- 批 21: tpltool 过渡期方案 —— 系统默认浏览器开 {当前baseurl}/tpltool(未连接兜底缺省口 8765) -->
-                        <TextBlock Grid.Row="5" Text="模板标注工具" Style="{StaticResource RowLabel}"
-                                   ToolTip="tpltool 过渡期方案: 原生标注页未建, 过渡期沿用服务端 web 标注页"/>
+                        <!-- 设备状态(设备层): 由 /api/status.connected 实时回写 -->
+                        <TextBlock Grid.Row="4" Text="设备状态" Style="{StaticResource RowLabel}"
+                                   ToolTip="后端引擎与模拟器的连接状态(来自 /api/status.connected)"/>
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                                     Fill="{Binding DeviceStateBrush}"/>
+                            <TextBlock Text="{Binding DeviceStateText}" Foreground="{Binding DeviceStateBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <!-- 连接动作: 未连接=连接设备; 连接中=禁用防连点; 已连接=重新连接(运行中禁用, 点击需确认) -->
+                        <TextBlock Grid.Row="5" Text="连接操作" Style="{StaticResource RowLabel}"/>
                         <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding ConnectButtonText}" Style="{StaticResource DarkButton}"
+                                    MinWidth="110" Command="{Binding ConnectCommand}"
+                                    ToolTip="{Binding ConnectButtonTip}"/>
+                            <TextBlock Text="{Binding ConnectStatusText}" Style="{StaticResource MutedText}"
+                                       Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="6" Text="实机分辨率" Style="{StaticResource RowLabel}"
+                                   ToolTip="screen=实机分辨率(adb 直读); 引擎工作区可能按 MAA 长边缩放, 相对坐标不受影响"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ResolutionText}" Style="{StaticResource RowValue}"/>
+                        <!-- 批 21: tpltool 过渡期方案 —— 系统默认浏览器开 {当前baseurl}/tpltool(未连接兜底缺省口 8765) -->
+                        <TextBlock Grid.Row="7" Text="模板标注工具" Style="{StaticResource RowLabel}"
+                                   ToolTip="tpltool 过渡期方案: 原生标注页未建, 过渡期沿用服务端 web 标注页"/>
+                        <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="打开模板标注工具" Style="{StaticResource DarkButton}"
                                     MinWidth="130" Command="{Binding OpenTplToolCommand}"/>
                             <TextBlock Text="在系统浏览器中打开（tpltool 过渡期方案）" Style="{StaticResource MutedText}"
@@ -52,8 +79,8 @@
                         </StackPanel>
                         <!-- A3: 关闭服务 —— 仅已连接(托管或外部实例)时可用; DialogService.Confirm 二次确认后 POST /api/shutdown
                              B3: 重启后端 —— 与关闭服务并排; 仅本窗口托管的服务可用, 调 FaaProcessHost.RestartAsync -->
-                        <TextBlock Grid.Row="6" Text="服务控制" Style="{StaticResource RowLabel}"/>
-                        <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Grid.Row="8" Text="服务控制" Style="{StaticResource RowLabel}"/>
+                        <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="关闭服务" Style="{StaticResource DangerButton}"
                                     MinWidth="110" Command="{Binding ShutdownServiceCommand}"
                                     ToolTip="向服务端 POST /api/shutdown 关闭 Web 服务(二次确认后执行)"/>

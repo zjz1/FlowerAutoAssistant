@@ -72,6 +72,40 @@
                                Text="自动缺种购买仍由种植模块的「缺种购买 / auto 自动购买」控制，与本工具无关；两者共用同一份购买代码、互不依赖。"/>
                 </StackPanel>
             </Border>
+
+            <!-- 每周活动（2026-12-02 占位）：每周轮换、名称会变，按玩法归类选择；本期不接执行 -->
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="每周活动" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                               Text="每周活动会轮换且名称变化，但部分玩法实质相同，故按「玩法」归类。本期为占位，暂不可执行。"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="40"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="活动类型" Style="{StaticResource RowLabel}"/>
+                        <ComboBox Grid.Column="1" Width="420" HorizontalAlignment="Left"
+                                  Style="{StaticResource DarkComboBox}"
+                                  ItemsSource="{Binding WeeklyActivities}"
+                                  SelectedItem="{Binding SelectedWeeklyActivity, Mode=TwoWay}"
+                                  DisplayMemberPath="Display"
+                                  ToolTip="按玩法归类；活动名称每周可能变化，此处只列已归类的玩法"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="开始（暂未开放）" Style="{StaticResource DarkButton}" MinWidth="140"
+                                IsEnabled="{Binding CanRunWeekly}"
+                                ToolTip="每周活动执行尚未接入，后续版本开放；届时可挂到主页作为模块"/>
+                        <TextBlock Style="{StaticResource MutedText}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Text="计划：先在小工具验证，稳定后转为主页模块"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

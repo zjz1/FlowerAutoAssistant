@@ -407,7 +407,7 @@ class ShutdownResponse(TypedDict):
 class SetConfigRequest(TypedDict, total=False):
     """POST /api/set_config：白名单键值对象。
 
-    键集 = config/schema.py 的 CONFIG_KEYS（39 键，唯一事实源）—— 此处刻意
+    键集 = config/schema.py 的 CONFIG_KEYS（40 键，唯一事实源）—— 此处刻意
     不逐键复制以免双源漂移；类型/枚举/越界校验规则见 docs/API_CONTRACT.md §3
     与 app/config_service._apply_config_key。白名单外键忽略（不 400）。
     """

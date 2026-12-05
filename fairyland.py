@@ -26,6 +26,10 @@ from buy_seed import buy_seed_in_shop
 # ---- 区域（相对坐标，实机标定 2026-11-17） ----
 MENU_REGION = [0.0, 0.0, 0.25, 0.16]            # 左上角「菜单」
 FAIRYLAND_ENTRY_REGION = [0.0, 0.0, 0.35, 0.70]  # 菜单内「花仙乐园」
+# 2026-12-04 实机: 「菜单」在低分帧会被 OCR 读成「莱单」(字形漂移, 坐标不变);
+# 列入同一按钮的候选文案, 避免 nav 链第一步直接 MISS。
+MENU_TEXTS = ["菜单", "莱单"]
+FAIRYLAND_TEXTS = ["花仙乐园"]
 TAB_REGION = [0.10, 0.04, 0.45, 0.18]           # 在线领取/每日任务 标签
 REWARD_REGION = REWARD_REGION_WIDE               # 奖励弹窗（通用大区域）
 SAT_TH = 40                                      # 按钮底色饱和度阈值: >=40 可点, <40 置灰/不可领
@@ -79,15 +83,32 @@ def _open_fairyland(eng: EnginePort) -> bool:
 
     if not _ensure_garden(eng):
         return False
-    # 菜单已展开时「花仙乐园」可见, 不再点菜单(再点会收起)
-    if not eng.locate(["花仙乐园"], region_rel=FAIRYLAND_ENTRY_REGION,
+    # 菜单已展开时「花仙乐园」可见, 不再点菜单(再点会收起)。
+    # 2026-12-04 实机: 点开菜单后 1.5s 首帧偶发只读到「图鉴/精灵伙伴/玩法」而漏掉首排
+    # 「花仙乐园」(菜单弹出动画中) -> 单次 click_text 直接判失败。现改为:
+    # ① 菜单已开(图鉴/精灵伙伴/玩法在屏)则不再点菜单; ② 入口最多轮询 5s(精识)再点。
+    if not eng.locate(FAIRYLAND_TEXTS, region_rel=FAIRYLAND_ENTRY_REGION,
                       need_refine=False, log_miss=False):
-        if not eng.click_text(["菜单"], region_rel=MENU_REGION,
-                              min_score=0.3, no_fallback=True):
-            print("    [乐园] 未找到「菜单」")
-            return False
-        time.sleep(1.5)
-    if not eng.click_text(["花仙乐园"], region_rel=FAIRYLAND_ENTRY_REGION,
+        menu_open = eng.locate(["图鉴", "精灵伙伴", "玩法"],
+                               region_rel=FAIRYLAND_ENTRY_REGION,
+                               need_refine=False, log_miss=False) is not None
+        if not menu_open:
+            if not eng.click_text(MENU_TEXTS, region_rel=MENU_REGION,
+                                  min_score=0.3, no_fallback=True):
+                print("    [乐园] 未找到「菜单」")
+                return False
+            time.sleep(2.0)                   # 菜单弹出动画
+    pt = None
+    for _ in range(5):
+        pt = eng.locate(FAIRYLAND_TEXTS, region_rel=FAIRYLAND_ENTRY_REGION,
+                        min_score=0.3, need_refine=True, log_miss=False)
+        if pt is not None:
+            break
+        time.sleep(1.0)
+    if pt is None:
+        print("    [乐园] 未找到「花仙乐园」")
+        return False
+    if not eng.click_text(FAIRYLAND_TEXTS, region_rel=FAIRYLAND_ENTRY_REGION,
                           min_score=0.3, no_fallback=True):
         print("    [乐园] 未找到「花仙乐园」")
         return False

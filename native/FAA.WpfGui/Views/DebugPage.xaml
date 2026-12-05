@@ -26,7 +26,7 @@
             <!-- 连接(A4): POST /api/connect 连接设备, 与主页/设置页连接同语义; 文案随 /api/status.connected 回显 -->
             <Button Content="{Binding ConnectButtonText}" Style="{StaticResource DarkButton}" Margin="14,0,0,0"
                     Command="{Binding ConnectCommand}"
-                    ToolTip="连接设备(ADB 连模拟器)。未连接时截图接口返回 503, 画面无更新; 连接成功后底栏回显分辨率"/>
+                    ToolTip="{Binding ConnectButtonTip}"/>
             <TextBlock Text="{Binding ConnectStatusText}" Style="{StaticResource MutedText}"
                        Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource OkBrush}"/>
             <Button Content="刷新" Style="{StaticResource DarkButton}" Margin="14,0,0,0"

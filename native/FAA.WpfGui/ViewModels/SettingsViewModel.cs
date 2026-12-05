@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FAA.WpfGui.Models;
@@ -34,20 +35,53 @@ public partial class SettingsViewModel : ObservableObject
     {
         _main = main;
         // A3/B3: 服务连接态变化 → 刷新「关闭服务」与「重启后端」入口可用性(按钮随命令 CanExecute 自动禁用/启用)
+        // 连接卡片的状态文案/颜色/按钮统一由 MainViewModel 状态机驱动(单一事实源, 避免过期「已连接」)
         _main.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(MainViewModel.IsServiceConnected))
+            switch (e.PropertyName)
             {
-                ShutdownServiceCommand.NotifyCanExecuteChanged();
-                RestartBackendCommand.NotifyCanExecuteChanged();
+                case nameof(MainViewModel.IsServiceConnected):
+                    ShutdownServiceCommand.NotifyCanExecuteChanged();
+                    RestartBackendCommand.NotifyCanExecuteChanged();
+                    break;
+                case nameof(MainViewModel.ServiceStateText):
+                case nameof(MainViewModel.ServiceStateBrush):
+                case nameof(MainViewModel.DeviceStateText):
+                case nameof(MainViewModel.DeviceStateBrush):
+                case nameof(MainViewModel.ConnectButtonText):
+                case nameof(MainViewModel.ConnectButtonTip):
+                    OnPropertyChanged(e.PropertyName);
+                    break;
+                case nameof(MainViewModel.CanConnectDevice):
+                    ConnectCommand.NotifyCanExecuteChanged();
+                    OnPropertyChanged(nameof(CanConnectDevice));
+                    break;
+                case nameof(MainViewModel.IsRetryingService):
+                    RetryServiceCommand.NotifyCanExecuteChanged();
+                    OnPropertyChanged(nameof(CanRetryService));
+                    break;
             }
         };
     }
 
     // ==================== 卡片一: 连接 ====================
 
+    /// <summary>服务状态(来自 MainViewModel 状态机; 只读展示)。</summary>
+    public string ServiceStateText => _main.ServiceStateText;
+    public Brush ServiceStateBrush => _main.ServiceStateBrush;
+
+    /// <summary>设备状态(未连接/连接中…/已连接/连接失败; 只读展示)。</summary>
+    public string DeviceStateText => _main.DeviceStateText;
+    public Brush DeviceStateBrush => _main.DeviceStateBrush;
+
+    /// <summary>连接按钮文案(连接设备/连接中…/重新连接)。</summary>
+    public string ConnectButtonText => _main.ConnectButtonText;
+    public string ConnectButtonTip => _main.ConnectButtonTip;
+    public bool CanConnectDevice => _main.CanConnectDevice;
+
+    /// <summary>连接动作结果回显(按钮右侧; 成功/失败/已取消)。</summary>
     [ObservableProperty]
-    private string _connStateText = "未连接";
+    private string _connectStatusText = "";
 
     [ObservableProperty]
     private string _resolutionText = "待读取";
@@ -57,19 +91,14 @@ public partial class SettingsViewModel : ObservableObject
     public string AdbPath => "D:\\Program Files\\Netease\\MuMu";
     public string ConnectAddr => "127.0.0.1:16384";
 
-    [RelayCommand]
+    /// <summary>连接设备/重新连接(统一走 MainViewModel.ConnectDeviceAsync: 服务态校验、运行中禁用、
+    /// 已连接二次确认、60s 超时 + 状态复核)。</summary>
+    [RelayCommand(CanExecute = nameof(CanConnectDevice))]
     private async Task ConnectAsync()
     {
-        var proxy = _main.Session.Proxy;
-        if (proxy is null)
-        {
-            SaveStatusText = "服务未就绪";
-            return;
-        }
-        ConnStateText = "连接中…";
-        var r = await proxy.ConnectAsync();
-        ConnStateText = r.Success && r.Value?.Ok == true ? "已连接" : $"连接失败: {Trunc(r.Error)}";
-        await _main.RefreshStatusNowAsync();
+        ConnectStatusText = "";
+        var (_, msg) = await _main.ConnectDeviceAsync();
+        ConnectStatusText = msg;
     }
 
     /// <summary>
@@ -99,6 +128,12 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>「重试服务」入口(状态接口超时/服务不可达时就地恢复; 执行中禁用)。</summary>
+    public bool CanRetryService => _main.CanRetryService;
+
+    [RelayCommand(CanExecute = nameof(CanRetryService))]
+    private Task RetryServiceAsync() => _main.RetryServiceAsync();
+
     /// <summary>「关闭服务」入口可用性(A3): 仅服务已连接(托管或外部实例)时可用, 判据在 MainViewModel。</summary>
     public bool CanShutdownService => _main.IsServiceConnected;
 
@@ -121,7 +156,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         _restarting = true;
         RestartBackendCommand.NotifyCanExecuteChanged();
-        ConnStateText = "重启中…(引擎重载需 10-30s)";
+        _main.BeginRestart();
         Services.DebugTrace.Log("settings.restart-backend: begin");
         try
         {
@@ -129,10 +164,11 @@ public partial class SettingsViewModel : ObservableObject
             Services.DebugTrace.Log($"settings.restart-backend: success={r.Success} err={(r.Success ? "" : r.Error)}");
             if (!r.Success)
             {
-                ConnStateText = "重启失败";
+                _main.EndRestart(false);
                 DialogService.Warn($"重启后端失败:\n{r.Error}", "FAA 原生窗口");
                 return;
             }
+            _main.EndRestart(true);
             await _main.RefreshStatusNowAsync();   // 完成后状态刷新
         }
         finally
@@ -442,10 +478,10 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>每轮 /api/status 后调用: 界面卡片回显 + 连接卡片展示 + 重试未完成的识别回显。</summary>
+    /// <summary>每轮 /api/status 后调用: 界面卡片回显 + 重试未完成的识别回显
+    /// (连接状态文案由 MainViewModel 状态机统一驱动, 此处不再覆盖, 避免轮询失败时留下过期值)。</summary>
     public void OnStatusUpdated(StatusSnapshot s)
     {
-        ConnStateText = s.Connected ? "已连接" : "未连接";
         ResolutionText = s.Screen is { Length: 2 } ? $"{s.Screen[0]}×{s.Screen[1]}" : "待读取";
         _loadingEcho = true;
         try

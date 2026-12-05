@@ -21,11 +21,14 @@ def no_pollen_popup(eng: EnginePort, img=None) -> bool:
     2026-11-16 实机: 好友花园点「采粉」后弹出「提示 / 很抱款, 这人花园里没有花粉可以采哦 / 确定」。
     旧判据只认「抱歉」, 而 OCR 实测读成「很抱款」→ 漏判；改用「没有花粉」作为主判据。
     必须同时有「确定」，避免把聊天/活动横幅里的「花粉」误当弹窗。
+    2026-12-02: 「确定」是**例行负判定**(每次采粉后都查一次), 传 log_miss=False 静默 ——
+    12-02 日志里这类 MISS 出现 22 次, 占异常行 1/4, 把真正的异常淹没了。
     """
     img = img if img is not None else eng.screenshot()
     if img is None:
         return False
-    if not has(eng, "确定", img=img, min_score=0.3, region_rel=NO_POLLEN_CONFIRM_REGION):
+    if not has(eng, "确定", img=img, min_score=0.3,
+               region_rel=NO_POLLEN_CONFIRM_REGION, log_miss=False):
         return False
     return any(has(eng, k, img=img, min_score=0.3) for k in NO_POLLEN_KWS)
 

@@ -20,8 +20,31 @@ from .list_panel import (_rescan_skip_failed, goto_page, open_friend_list,
 from .navigation import ensure_home, in_garden, in_list, social_usable
 
 
-def run_category(eng: EnginePort, cat, max_pages=30):
+def parse_collect_limit(raw) -> int | None:
+    """解析采粉上限（2026-12-03）: 空/非法/<=0 -> None(无上限); 正整数 -> int。
+
+    设置项 pollin_max 是文本（允许留空）；保存时 set_config 已校验，这里再兜底
+    手改 config.json 的非法值 —— 宁可无上限继续跑，也不因配置错误卡死社交模块。
+    """
+    s = str(raw if raw is not None else "").strip()
+    if not s:
+        return None
+    try:
+        n = int(s)
+    except (TypeError, ValueError):
+        print(f"[好友采粉] 采粉上限值无效({raw!r}), 按无上限处理")
+        return None
+    if n < 1:
+        print(f"[好友采粉] 采粉上限值无效({raw!r}), 按无上限处理")
+        return None
+    return n
+
+
+def run_category(eng: EnginePort, cat, max_pages=30, max_collect=None):
     """跑完一个类别(密友/好友): 逐页扫标记 -> 逐个采集 -> 收敛到本页无标记 -> 下一页。
+
+    max_collect(2026-12-03): 本类别剩余成功次数预算（None=无上限）。达到即立即返回，
+    不再翻下一页、不再做底行补救（人可能还在好友花园，由 run_friend_pollin 收尾归位）。
 
     ⚠ 性能(2026-10-02): 旧版内层 `while True` 每采一个好友就重扫一次**全页模板**
       (第3页扫5次 / 第6页4次 / 第8页3次 … 单轮共 24 次页扫描, 相邻两次常隔 130~295s)。
@@ -32,6 +55,9 @@ def run_category(eng: EnginePort, cat, max_pages=30):
     返回采到的次数; 打开列表失败返回 None。
     """
     print(f"\n=== 类别「{cat}」===")
+    if max_collect is not None and max_collect <= 0:
+        print(f"  [{cat}] 采粉预算为 0, 跳过本类别")
+        return 0
     if not open_friend_list(eng):
         return None
     if not switch_tab(eng, cat):
@@ -43,6 +69,9 @@ def run_category(eng: EnginePort, cat, max_pages=30):
     print(f"  [{cat}] 总页数 {total}")
 
     collected, empty_cnt = 0, 0
+
+    def _limit_hit() -> bool:
+        return max_collect is not None and collected >= max_collect
 
     def back_to_list_page(page):
         """采集后回到好友列表并翻回第 page 页(采完人在好友花园)。返回 False=本页剩余标记放弃。"""
@@ -108,6 +137,9 @@ def run_category(eng: EnginePort, cat, max_pages=30):
                 empty_cnt += 1
             else:
                 collected += 1
+                if _limit_hit():
+                    print(f"  [{cat}] 已达采粉上限 {max_collect} 次, 结束本类别")
+                    return collected
             # 采完**不离开好友花园**: 若本页后面还有候选标记, 就地重开列表并翻回本页;
             # 没有后续候选就不做多余的一次「开列表+翻页」(旧版每轮都做, 白跑一趟)
             if any(s not in failed for _, _, s in cand[i + 1:]):
@@ -145,23 +177,47 @@ def run_category(eng: EnginePort, cat, max_pages=30):
                     empty_cnt += 1
                 else:
                     collected += 1
+                    if _limit_hit():
+                        print(f"  [{cat}] 已达采粉上限 {max_collect} 次, 结束本类别")
+                        return collected
                 if not back_to_list_page(page):
                     break
     print(f"  [{cat}] 完成: 采到 {collected} 次, 空花粉 {empty_cnt} 次")
     return collected
 
 
-def run_friend_pollin(eng: EnginePort) -> dict:
+def run_friend_pollin(eng: EnginePort, max_collect=None) -> dict:
     """好友采粉闭环入口。返回 {'密友': n, '好友': m, '_home_ok': bool}
-    （打开列表失败该类别记 None）。"""
+    （打开列表失败该类别记 None）。
+
+    2026-12-03: max_collect=None 时读 config.pollin_max（空=无上限）；上限按
+    密友+好友**合计成功次数**计，达到后立即停止后续类别与翻页，执行 ensure_home
+    收尾后返回 —— 下一步由调用流程继续（社交模块结束 / 每日编排下一模块）。
+    """
+    if max_collect is None:
+        cfg = getattr(eng, "config", None)
+        raw = cfg.get("pollin_max", "") if isinstance(cfg, dict) else ""
+        max_collect = parse_collect_limit(raw)
+    print("[好友采粉] 采粉上限="
+          + ("无上限" if max_collect is None else f"{max_collect} 次(本轮)"))
     print("[好友采粉] 开始闭环: 密友 + 好友 两类逐页采集, 无可采粉则回自己家园")
     ensure_home(eng)
     summary = {}
+    total = 0
     for cat in CATEGORIES:
-        summary[cat] = run_category(eng, cat)
+        remain = None if max_collect is None else max_collect - total
+        if remain is not None and remain <= 0:
+            print(f"[好友采粉] 已达采粉上限 {max_collect} 次, 结束采粉")
+            break
+        summary[cat] = run_category(eng, cat, max_collect=remain)
+        n = summary[cat]
+        if isinstance(n, int):
+            total += n
         if stop_requested():
             break
     print(f"[好友采粉] 闭环结束: {summary}")
+    if max_collect is not None and total >= max_collect:
+        print(f"[好友采粉] 已达采粉上限 {max_collect} 次 -> 结束采粉, 回自己家园")
     # 2026-11-07: 收尾归位结果必须如实登记 —— 旧版把 ensure_home 的 False 直接丢弃, 模块仍记
     # 「完成」, 于是 energy/claim/daily 三个模块被同一个卡死画面连累空跑(日志 1180 行起)。
     home_ok = ensure_home(eng)

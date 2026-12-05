@@ -204,24 +204,22 @@ public static class ApiSelfTest
         }),
         new("POST /api/set_config", true, async (px, ct) =>
         {
-            // 19 键白名单全量提交(mock 校验形状); ocr_threads 取合法范围 0-8
+            // 白名单关键键提交(mock 校验形状); ocr_threads 取合法范围 0-8
             var cfg = new Dictionary<string, object?>
             {
                 ["enable_switch"] = false, ["target_tail"] = "12", ["claim_online"] = true,
                 ["claim_party"] = true, ["claim_hb"] = false, ["enable_shine"] = false,
-                ["enable_pollin"] = true, ["enable_like"] = false, ["enable_hot_sale"] = false,
+                ["enable_pollin"] = true, ["pollin_max"] = "", ["enable_like"] = false, ["enable_hot_sale"] = false,
                 ["enable_baobao"] = false, ["enable_baobao_buy"] = true, ["log_click_pos"] = false,
                 ["use_cache_pos"] = false, ["ocr_threads"] = 2, ["enable_mine"] = false,
                 ["enable_rabbit"] = false, ["enable_water"] = true, ["confirm_page_close"] = true,
                 ["fail_cache_prompt_mb"] = 100.0,
             };
             var r = await px.SetConfigAsync(cfg, ct);
-            // 白名单现 22 键: 服务端 19 键 + finish_action(批 21 过渡) + ocr_execution_provider(OCR3 batch-08)
-            // + use_angle_cls(OCR2 batch-10, bool 默认 true)。批 21 后的 20/21 旧钉子未随批 08 追平,
-            // OCR2 批一并对齐到 22(引擎 API 变化与原生 UI 联动红线)。
+            // 白名单现 40 键: schema CONFIG_KEYS 40 键(2026-12-03 pollin_max 后)。
             return r.Success && r.Value is not null
-                ? (r.Value.Ok && FaaProxy.SetConfigKeys.Length == 22,
-                   $"ok={r.Value.Ok} changed={r.Value.Changed} 白名单 {FaaProxy.SetConfigKeys.Length} 键(19 服务键+finish_action+ocr_execution_provider+use_angle_cls)")
+                ? (r.Value.Ok && FaaProxy.SetConfigKeys.Length == 40,
+                   $"ok={r.Value.Ok} changed={r.Value.Changed} 白名单 {FaaProxy.SetConfigKeys.Length} 键(schema 40 键一致)")
                 : (false, r.Error);
         }),
         new("POST /api/shutdown", true, async (px, ct) =>

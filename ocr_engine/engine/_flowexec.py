@@ -22,7 +22,7 @@ class _FlowExecMixin:
             raise StopRequested("收到停止请求, 中断流程")
 
     def wait_text(self, keywords, timeout=30, interval=1.0, need_refine: bool = True,
-                  min_score: float = 0.5, region_rel=None):
+                  min_score: float = 0.5, region_rel=None, exact: bool = False):
         """轮询等待某文字出现, 返回 Point; 超时返回 None。
 
         超时语义(2026-10-07 用户决策「等待时间不计 OCR」): timeout 只累计**纯等待**
@@ -41,7 +41,7 @@ class _FlowExecMixin:
             img = self.screenshot()
             probes += 1
             pt = self.locate(kws, img=img, min_score=min_score, need_refine=need_refine,
-                             region_rel=region_rel)
+                             region_rel=region_rel, exact=exact)
             if pt is not None:
                 # 批B: 登记守卫, 供紧邻下一步 click_text 复用该命中点位(免二次截图+全图 OCR)。
                 self._remember_guard(kws, pt, False, region_rel, min_score)
@@ -332,6 +332,14 @@ class _FlowExecMixin:
             self._step_category = step["category"]
         if s_type == "launch_app":
             self._step_launch_app(step, kws, pad, indent)
+        elif s_type == "if_stage":
+            self._step_if_stage(step, kws, pad, indent)
+        elif s_type == "restart_app":
+            self._step_restart_app(step, kws, pad, indent)
+        elif s_type == "party_remain":
+            self._step_party_remain(step, kws, pad, indent)
+        elif s_type == "if_enabled":
+            self._step_if_enabled(step, kws, pad, indent)
         elif s_type == "wait_text":
             self._step_wait_text(step, kws, pad, indent)
         elif s_type == "dump_frame":

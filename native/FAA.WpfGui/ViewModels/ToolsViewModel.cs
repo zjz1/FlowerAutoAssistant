@@ -22,6 +22,20 @@ public partial class ToolsViewModel : ObservableObject
 
     public ObservableCollection<BuySeedOptionVm> Seeds { get; } = new();
 
+    /// <summary>每周活动占位(2026-12-02)：每周轮换、名称会变，按玩法归类；后续实装再接后端。</summary>
+    public ObservableCollection<WeeklyActivityVm> WeeklyActivities { get; } = new()
+    {
+        new WeeklyActivityVm("weekly_gift", "每周礼包", "按时长/次数分档领取，玩法各周相同"),
+        new WeeklyActivityVm("weekly_shop", "每周商店", "用活动币兑换固定档位奖励"),
+        new WeeklyActivityVm("weekly_quiz", "每周问答", "答题得分换奖励"),
+    };
+
+    [ObservableProperty]
+    private WeeklyActivityVm? _selectedWeeklyActivity = null;
+
+    /// <summary>每周活动按钮恒禁用(占位, 未接后端)。</summary>
+    public bool CanRunWeekly => false;
+
     [ObservableProperty]
     private BuySeedOptionVm? _selectedSeed;
 
@@ -165,3 +179,9 @@ public partial class ToolsViewModel : ObservableObject
 
 /// <summary>购买种子下拉项：BuyName=后端 buy_seed 使用的购买名（如 白色铃兰种子）。</summary>
 public sealed record BuySeedOptionVm(string BuyName, string Display);
+
+/// <summary>每周活动下拉项(占位)：Id=稳定标识（每周活动名可能变，玩法不变），Display=展示文案。</summary>
+public sealed record WeeklyActivityVm(string Id, string Name, string Description)
+{
+    public string Display => $"{Name}（{Description}）";
+}

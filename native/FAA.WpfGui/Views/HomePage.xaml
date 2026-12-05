@@ -307,7 +307,8 @@
                             <TextBlock Grid.Row="3" Text="连接状态" Style="{StaticResource RowLabel}"/>
                             <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{Binding ConnectButtonText}" Style="{StaticResource DarkButton}"
-                                        MinWidth="110" Command="{Binding ConnectCommand}"/>
+                                        MinWidth="110" Command="{Binding ConnectCommand}"
+                                        ToolTip="{Binding ConnectButtonTip}"/>
                                 <TextBlock Text="{Binding ResolutionText}" Style="{StaticResource RowValue}" Margin="10,0,0,0"/>
                             </StackPanel>
                         </Grid>

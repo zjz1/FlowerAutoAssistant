@@ -451,7 +451,7 @@ def leave_garden(eng: EnginePort):
         if stop_requested():
             return False
         img = eng.screenshot()
-        if not in_garden(eng):
+        if not in_garden(eng, img):
             # 已不在花园(可能上一轮点击此刻才落地), 直接进入回家等待
             break
         pt = eng.locate(["离开"], img=img, region_rel=[0.70, 0.88, 1.0, 1.0], min_score=0.5)
@@ -461,8 +461,16 @@ def leave_garden(eng: EnginePort):
         else:
             print(f"  [离开] 底部栏未OCR到「离开」, 回退 click_text -> {eng.click_text(['离开'])}")
         if wait_screen_change(eng, img, desc=f"点离开(第{i}次)"):
-            break
-        print(f"  [离开] 第{i}次点击后画面无变化(吞点击), 重试")
+            # 2026-12-02: 画面变化≠已回家 —— 11-29 L1397 / 12-01 L1191 画面变了但仍在花园,
+            # 旧逻辑 break 后固定等满 10s。仍在花园则继续下一轮退出尝试, 不空等。
+            if not in_garden(eng, img=eng.screenshot()):
+                break
+            print(f"  [离开] 画面已变化但仍在花园, 继续退出尝试(第{i}次)")
+        else:
+            print(f"  [离开] 第{i}次点击后画面无变化(吞点击), 重试")
+    if in_garden(eng):
+        print("  [离开] 3 次退出后仍在花园, 交 ensure_home 下一轮继续(不再等满 10s)")
+        return False
     ok = wait_until(eng, lambda: at_home_main(eng), 10, desc="回到自己家园")
     if ok:
         eng.set_scene("家园主界面")

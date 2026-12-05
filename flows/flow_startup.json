@@ -1,174 +1,635 @@
 {
     "name": "开始启动",
-    "description": "启动模块(2026-11-22 新增首步 launch_app: 按 config app_package/app_activity 用 MAA/adb 指令打开小花仙, 不依赖 OCR 点图标; 包名为空则跳过保持旧行为)。登录进游戏 + 签到(2026-10-06 用户决策合并, 原 flow_signin.json 并入本流程, daily.json 已移除 signin 模块)。2026-10-23 新增更新守卫(置于 launch_app 之后): 游戏打开后若弹「有需要更新的内容」-> 点确定 -> 等资源更新(底部『开始更新资源..(N/57)』+百分比) -> 更新完自动进登录页; 若已在更新中则直接等; 守卫必须在切号之前, 否则更新页没有账号行会触发 abort_on_fail 中止整轮。可选切号(enable_switch=true): 先同号检查(登录页中央账号掩码尾部==target_tail 跳过切号), 异号则点账号行右端箭头(b1_switch_down.png 模板)展开中央账号列表点目标条目; 切号链 abort_on_fail: 认不到入口/账号就如实中止当天(绝不带错账号登录)。然后点「登录」→ 公告+进入游戏重试循环(≤3 轮, 2026-10-06 用户定值 8→3 约 15s 覆盖, 迟到公告由收尾脱困兜底; 决策A1: 删除『已在主界面?』预检——点完登录必然还要点进入游戏)→ 等启动结果(wait_scene 场景列表[户外主界面, 签到中], 2026-10-06 A/B 逻辑修正: A 未签到→签到窗先弹出, 签到窗可见=启动成功直接进签到段; B 已签到→底栏正常匹配 10s; 任一场景命中即成功)→ 签到部分(决策D: 当日已签「点击签到」MISS 天然跳过)→ 复核 if_scene, 未归位脱困两轮(close_dialog+补点进入游戏)仍不行如实放弃。",
+    "description": "启动模块(2026-12-02 增加阶段分流): 先 detect_startup_stage 判定当前处于启动链哪一步 —— in_game(家园/户外)=已签到直接 ensure_home; signin=只跑签到段后归位; update=只在此等更新完成; enter_game/login=直接走登录链(省掉 30s 空等); need_restart(前台包名不是小花仙或界面认不出)=关掉重开再走登录链。登录链仅一份: 切号(enable_switch) -> 登录 -> 公告/进入游戏重试 -> wait_scene -> 签到段 -> ensure_home。原 launch_app 首步由 restart_app 取代, 已在前台/已在游戏内不再重复拉起。",
     "steps": [
-        { "_note": "===== -1. 自动打开小花仙(2026-11-22, 不依赖 OCR) =====" },
-        { "type": "launch_app",
-          "timeout": 20,
-          "_note": "读 config app_package/app_activity: 包名为空 -> 跳过并保持旧行为(需手动先开游戏); 已在前台 -> 不重复启动; 否则 MaaFw post_start_app / adb monkey(或 am start -n package/activity) 拉起, 轮询前台最多 20s。不截图/不 OCR/不点击; 失败如实登记但不中止, 后续原更新守卫继续兜底。包名从实机 `adb shell dumpsys window | findstr mCurrentFocus` 获取。" },
-        { "_note": "===== 0. 更新守卫(2026-10-23 实机探测, 用户授权) =====" },
-        { "_note": "游戏打开后可能先弹资源更新: 提示窗「有需要更新的内容，共57个，109.4MB」+「确定」; 点确定后底部显示「开始更新资源..(N/57)」+百分比+速度, 下载完自动进登录页(实机确认: 无完成弹窗/无重启)。此守卫必须在切号之前 —— 更新页没有账号行, if_account_tail 会 MISS -> 走 b1_switch_down -> abort_on_fail 中止整轮。" },
-        { "type": "wait_text",
-          "text": ["有需要更新的内容", "开始更新资源", "正在检测资源更新", "登录", "点击进入游戏"],
-          "min_score": 0.4,
-          "need_refine": false,
-          "timeout": 30,
-          "interval": 1.5,
-          "_note": "启动页分流: 最多等 30s 纯等待, 让冷启动/检测中/更新中/登录页任一状态先出现; 全未命中时 wait_text 如实登记超时, 后续仍按原链尝试(各步自行如实失败)。need_refine:false = 纯判断不拆块(O2)。" },
-        { "type": "if_text",
-          "text": ["有需要更新的内容"],
-          "min_score": 0.4,
-          "need_refine": false,
-          "log_miss": false,
-          "region_rel": [0.25, 0.24, 0.75, 0.82],
-          "then": [
-              { "type": "wait_update_done",
-                "name": "资源更新",
-                "timeout": 600,
-                "interval": 4,
-                "abort_on_fail": true,
-                "abort_reason": "资源更新未完成/异常, 中止启动模块(不带着更新界面继续登录链)",
-                "_note": "提示在屏时本原语自己点「确定」(最多3次), 然后按底部进度等待; 完成判据=登录页(登录/登录其他账号/账号掩码), 超时或提示点不掉则如实失败。进度带取 0.70~0.98: 0.78~0.93 的 108px 窄带 RapidOCR 检不出(2026-10-23 实测)。" }
-          ],
-          "else": [] },
-        { "type": "if_text",
-          "text": ["开始更新资源", "正在检测资源更新"],
-          "min_score": 0.4,
-          "need_refine": false,
-          "log_miss": false,
-          "region_rel": [0.0, 0.70, 1.0, 0.98],
-          "then": [
-              { "type": "wait_update_done",
-                "name": "资源更新(已在下载)",
-                "timeout": 600,
-                "interval": 4,
-                "abort_on_fail": true,
-                "abort_reason": "资源更新未完成/异常, 中止启动模块(不带着更新界面继续登录链)" }
-          ],
-          "else": [] },
-        { "type": "if_config",
-          "key": "enable_switch",
-          "value": true,
-          "then": [
-              { "_note": "同号跳过(2026-10-03 用户决策+实机验证): 登录页中央恒显示当前选中账号掩码块(实测 abc****de@rel 0.508,0.395, ****格式未变), 尾部==target_tail 时什么都不做、直接落到后面的「登录」—— 目标账号本就是当前账号时免开切号 UI(当晚故障若有此步可直接成功)。尾号解析与 click_account_tail 同一套(尾部数字+****校验)。" },
-              { "type": "if_account_tail",
-                "tail": "${target_tail}",
-                "region_rel": [0.30, 0.30, 0.80, 0.55],
-                "then": [],
-                "else": [
-                    { "_note": "切号入口(2026-10-03 实机定位+点击验证): 登录页改版后入口是账号行右端的灰色向下箭头˅(=b1_switch_down.png 模板本体), 实测 rel(0.7745,0.3995)(与旧版历史坐标 0.7727,0.3944 几乎同位, 页面元素微移), 点击展开**中央**账号列表(条目 abc****de@0.508,0.395 / abc****de@0.509,0.500)。旧 click_text['切换'] 点的是右缘功能菜单项(公告/找回/客服同列), 不是切号按钮。模板默认 sqdiff 全图匹配即精确命中(score 0.991-0.999 全尺度、无假阳性), region 仅作提速保险。合规改造(2026-10-04 zcode-20261004-3): 删 fallback_rel(实测坐标属直接坐标, 新规则禁止), 模板未命中即 abort_on_fail 如实中止。" },
-                    { "type": "click_template",
-                      "template": "b1_switch_down.png",
-                      "threshold": 0.8,
-                      "region_rel": [0.68, 0.30, 0.88, 0.50],
-                      "abort_on_fail": true,
-                      "abort_reason": "切换账号: 登录页未找到账号行下拉箭头(界面可能已改版), 为避免沿用当前账号误登录, 中止本轮",
-                      "delay": 1.8 },
-                    { "_note": "账号列表为中央纵列(行距≈0.105), 旧区域 [0.80,0.03,1.0,0.65] 在右缘完全盖不住(本次故障第二根因: 即使列表被打开也找不到条目)。region 放宽到中央整列; 「登录其他账号」等无 **** 的块不会被尾号匹配误点。" },
-                    { "type": "click_account_tail",
-                      "tail": "${target_tail}",
-                      "region_rel": [0.30, 0.30, 0.80, 0.90],
-                      "min_score": 0.4,
-                      "abort_on_fail": true,
-                      "delay": 1.5 }
-                ] }
-          ] },
-        { "type": "if_text",
-          "text": ["登录"],
-          "min_score": 0.35,
-          "then": [{ "type": "click_text", "text": ["登录"], "delay": 2.0 }]
+        {
+            "_note": "===== 2026-12-02 启动阶段分流 ====="
         },
-        { "_note": "决策A1(2026-10-06 用户): 删除原『已在主界面?』预检 —— 点完登录必然还要点『点击进入游戏』, 预检在登录界面只产出一条 MISS 日志属纯浪费; 自动进入游戏的罕见情况由本循环未命中 + 后续 wait_scene 自然兜住。轮数 2026-10-06 用户定值 8→3(约 15s 覆盖): 公告若延迟超此窗口才弹出, 由第 6 步脱困 close_dialog 兜底关闭, 不再靠拉长轮数硬等。公告窗口说明: 「公告」会盖住『点击进入游戏』, 故用公告面板独有的页签名守卫(不能拿「公告」当锚点: 子串撞「版本公告」)。公告✕用通用 close_online_small 模板 tight region 定位(带公告文字守卫, 非全局兜底), fallback_rel 已于 10-04-3 清理。" },
-        { "type": "retry_loop",
-          "max_rounds": 3,
-          "do": [
-              { "type": "if_text",
-                "need_refine": false,
-                "text": ["版本公告", "维护公告", "防诈骗提示"],
-                "min_score": 0.4,
-                "then": [
-                    { "type": "click_template",
-                      "template": "close_online_small.png",
-                      "threshold": 0.85,
-                      "region_rel": [0.80, 0.05, 0.92, 0.20],
-                      "delay": 1.5 }
-                ] },
-              { "type": "if_text",
-                "text": ["点击进入游戏", "进入游戏"],
-                "min_score": 0.35,
-                "then": [
-                    { "type": "click_text",
-                      "text": ["点击进入游戏", "进入游戏"],
-                      "mark": true,
-                      "delay": 2.0 }
-                ] }
-          ],
-          "fail_do": [
-              { "type": "sleep", "seconds": 3.0 }
-          ] },
-        { "_note": "决策B(2026-10-06 用户): 主界面等待改用场景注册表, 日志呈现为 [场景判断]。A/B 逻辑修正(2026-10-06 用户, 16:35 实弹启动软失败后定立): 点完「进入游戏」后有两种可能 —— A.今日未签到, 弹出签到窗; B.今日已签到, 进入户外主界面。故本等待写成 scene 列表[\"户外主界面\",\"签到中\"]: 任一场景命中即成功、谁先出现走谁 —— 签到窗可见即启动成功(等价于跳过底栏判断, 直接进签到段), 已签到则底栏正常匹配 10s 足够。原『签到窗盖底栏→等待超时软失败→stop_round 中止整轮』的已知边界就此消除, 不再需要『静默等待』变体。等待定值 10s 维持三轮裁决结果。" },
-        { "type": "wait_scene", "scene": ["户外主界面", "签到中"], "timeout": 10, "interval": 1.5 },
-        { "_note": "决策D(2026-10-06 用户): 签到模块并入启动 —— 若显示了签到窗, 说明启动已经成功, 直接进入签到部分(原 flow_signin.json 整段迁入; daily.json 移除 signin 模块, flow_signin.json 建议合并时删除)。先歇 2s 让签到窗弹出(实测进入游戏后 ~10s 内弹); 当日已签则「点击签到」MISS 天然跳过。" },
-        { "type": "sleep", "seconds": 2.0 },
-        { "type": "if_text",
-          "need_refine": false,
-          "text": ["点击签到"],
-          "min_score": 0.4,
-          "then": [
-              { "type": "retry_loop",
-                "max_rounds": 3,
-                "_note": "点击常被吞: 每轮点一次「点击签到」, mark 真实命中即本轮成功退出; 整轮无命中则自动 close_dialog 脱困后重试",
-                "do": [
-                    { "type": "click_text", "text": ["点击签到"], "mark": true, "delay": 2.0 },
-                    { "type": "sleep", "seconds": 1.5 }
-                ] },
-              { "type": "reward_dialog",
-                "wait": 5.0,
-                "tries": 2,
-                "keywords": ["恭喜获得", "等级提升", "点击任意处关闭", "点击任意处"],
-                "name": "签到奖励弹窗",
-                "_note": "D13(2026-10-20 方案A): 原为 wait_text(5s) + if_text(仅认页脚词) + 点页脚文字 —— 弹窗消失时会点击穿透。现统一「领取成功界面」原语: 标题优先、页脚兜底, 仍是 5s 窗口; required=false —— 当日已签或无奖励属常态, 未见弹窗只打印不登记失败" },
-              { "type": "close_dialog",
-                "only_types": ["corner", "corner_white"],
-                "delay": 2.0,
-                "_note": "用右上角关闭按钮(颜色定位)退出签到界面" },
-              { "type": "sleep", "seconds": 1.0 },
-              { "type": "if_scene", "scene": "户外主界面", "min_score": 0.4,
-                "_note": "归位复核(决策C): 签到界面已关, 底部导航带可见=户外主界面",
-                "then": [],
-                "else": [
-                    { "type": "close_dialog",
-                      "delay": 1.5,
-                      "_note": "脱困一次: 签到面板还在/被弹窗挡住 -> 再关一次" },
-                    { "type": "wait_scene", "scene": "户外主界面", "timeout": 5, "interval": 1.0 },
-                    { "type": "if_scene", "scene": "户外主界面", "min_score": 0.4,
-                      "_note": "两轮仍未归位: 如实报出(后续模块各自带归位能力)",
-                      "then": [],
-                      "else": [] }
-                ] }
-          ] },
-        { "_note": "决策C(2026-10-06 用户): 收尾复核改 if_scene 户外主界面; 未归位脱困两轮(close_dialog 关弹窗 + 补点进入游戏 + wait_scene), 两轮仍不行如实放弃(后续模块自带归位链, 不在这里假装成功)。" },
-        { "type": "if_scene", "scene": "户外主界面", "min_score": 0.4,
-          "then": [],
-          "else": [
-              { "_note": "第1轮脱困-尝试: 关掉挡屏弹窗(公告/更新提示/迟到弹出的签到窗等)后再点一次进入游戏" },
-              { "type": "close_dialog", "delay": 1.5 },
-              { "type": "click_text", "text": ["点击进入游戏", "进入游戏"], "delay": 2.5 },
-              { "type": "wait_scene", "scene": "户外主界面", "timeout": 10, "interval": 1.5 },
-              { "type": "if_scene", "scene": "户外主界面", "min_score": 0.4,
-                "then": [],
-                "else": [
-                    { "_note": "第2轮脱困-尝试: 再关一次弹窗并补点一次" },
-                    { "type": "close_dialog", "delay": 1.5 },
-                    { "type": "click_text", "text": ["点击进入游戏", "进入游戏"], "delay": 2.5 },
-                    { "type": "wait_scene", "scene": "户外主界面", "timeout": 10, "interval": 1.5 },
-                    { "type": "if_scene", "scene": "户外主界面", "min_score": 0.4,
-                      "then": [],
-                      "else": [
-                          { "_note": "两轮仍未确认进入主界面: 如实放弃(后续模块自带归位链, 不会在这里假装成功)" }
-                      ] }
-                ] }
-          ] },
-        { "type": "sleep", "seconds": 1.0 }
+        {
+            "_note": "in_game: 已在游戏内(家园/户外) -> 视为已签到, 直接 ensure_home, 不重跑登录与签到。"
+        },
+        {
+            "type": "if_stage",
+            "stages": [
+                "in_game"
+            ],
+            "then": [
+                {
+                    "type": "ensure_home",
+                    "_note": "已签到, 只做归位"
+                }
+            ],
+            "else": [
+                {
+                    "_note": "signin: 停在签到界面 -> 只跑签到段后归位(不重跑登录链)。"
+                },
+                {
+                    "type": "if_stage",
+                    "stages": [
+                        "signin"
+                    ],
+                    "then": [
+                        {
+                            "type": "sleep",
+                            "seconds": 2.0
+                        },
+                        {
+                            "type": "if_text",
+                            "need_refine": false,
+                            "text": [
+                                "点击签到"
+                            ],
+                            "min_score": 0.4,
+                            "then": [
+                                {
+                                    "type": "retry_loop",
+                                    "max_rounds": 3,
+                                    "_note": "点击常被吞: 每轮点一次「点击签到」, mark 真实命中即本轮成功退出; 整轮无命中则自动 close_dialog 脱困后重试",
+                                    "do": [
+                                        {
+                                            "type": "click_text",
+                                            "text": [
+                                                "点击签到"
+                                            ],
+                                            "mark": true,
+                                            "delay": 2.0
+                                        },
+                                        {
+                                            "type": "sleep",
+                                            "seconds": 1.5
+                                        }
+                                    ]
+                                },
+                                {
+                                    "type": "reward_dialog",
+                                    "wait": 5.0,
+                                    "tries": 2,
+                                    "keywords": [
+                                        "恭喜获得",
+                                        "等级提升",
+                                        "点击任意处关闭",
+                                        "点击任意处"
+                                    ],
+                                    "name": "签到奖励弹窗",
+                                    "_note": "D13(2026-10-20 方案A): 原为 wait_text(5s) + if_text(仅认页脚词) + 点页脚文字 —— 弹窗消失时会点击穿透。现统一「领取成功界面」原语: 标题优先、页脚兜底, 仍是 5s 窗口; required=false —— 当日已签或无奖励属常态, 未见弹窗只打印不登记失败"
+                                },
+                                {
+                                    "type": "close_dialog",
+                                    "only_types": [
+                                        "corner",
+                                        "corner_white"
+                                    ],
+                                    "delay": 2.0,
+                                    "_note": "用右上角关闭按钮(颜色定位)退出签到界面"
+                                },
+                                {
+                                    "type": "sleep",
+                                    "seconds": 1.0
+                                },
+                                {
+                                    "type": "if_scene",
+                                    "scene": "户外主界面",
+                                    "min_score": 0.4,
+                                    "_note": "归位复核(决策C): 签到界面已关, 底部导航带可见=户外主界面",
+                                    "then": [],
+                                    "else": [
+                                        {
+                                            "type": "close_dialog",
+                                            "delay": 1.5,
+                                            "_note": "脱困一次: 签到面板还在/被弹窗挡住 -> 再关一次"
+                                        },
+                                        {
+                                            "type": "wait_scene",
+                                            "scene": "户外主界面",
+                                            "timeout": 5,
+                                            "interval": 1.0
+                                        },
+                                        {
+                                            "type": "if_scene",
+                                            "scene": "户外主界面",
+                                            "min_score": 0.4,
+                                            "_note": "两轮仍未归位: 如实报出(后续模块各自带归位能力)",
+                                            "then": [],
+                                            "else": []
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "_note": "决策C(2026-10-06 用户): 收尾复核改 if_scene 户外主界面; 未归位脱困两轮(close_dialog 关弹窗 + 补点进入游戏 + wait_scene), 两轮仍不行如实放弃(后续模块自带归位链, 不在这里假装成功)。"
+                        },
+                        {
+                            "type": "if_scene",
+                            "scene": "户外主界面",
+                            "min_score": 0.4,
+                            "then": [],
+                            "else": [
+                                {
+                                    "_note": "第1轮脱困-尝试: 关掉挡屏弹窗(公告/更新提示/迟到弹出的签到窗等)后再点一次进入游戏"
+                                },
+                                {
+                                    "type": "close_dialog",
+                                    "delay": 1.5
+                                },
+                                {
+                                    "type": "click_text",
+                                    "text": [
+                                        "点击进入游戏",
+                                        "进入游戏"
+                                    ],
+                                    "delay": 2.5
+                                },
+                                {
+                                    "type": "wait_scene",
+                                    "scene": "户外主界面",
+                                    "timeout": 10,
+                                    "interval": 1.5
+                                },
+                                {
+                                    "type": "if_scene",
+                                    "scene": "户外主界面",
+                                    "min_score": 0.4,
+                                    "then": [],
+                                    "else": [
+                                        {
+                                            "_note": "第2轮脱困-尝试: 再关一次弹窗并补点一次"
+                                        },
+                                        {
+                                            "type": "close_dialog",
+                                            "delay": 1.5
+                                        },
+                                        {
+                                            "type": "click_text",
+                                            "text": [
+                                                "点击进入游戏",
+                                                "进入游戏"
+                                            ],
+                                            "delay": 2.5
+                                        },
+                                        {
+                                            "type": "wait_scene",
+                                            "scene": "户外主界面",
+                                            "timeout": 10,
+                                            "interval": 1.5
+                                        },
+                                        {
+                                            "type": "if_scene",
+                                            "scene": "户外主界面",
+                                            "min_score": 0.4,
+                                            "then": [],
+                                            "else": [
+                                                {
+                                                    "_note": "两轮仍未确认进入主界面: 如实放弃(后续模块自带归位链, 不会在这里假装成功)"
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "type": "sleep",
+                            "seconds": 1.0
+                        },
+                        {
+                            "type": "ensure_home",
+                            "_note": "签到完成后归位"
+                        }
+                    ],
+                    "else": [
+                        {
+                            "_note": "update: 更新提示/更新中 -> 只在此等更新完成(登录页/进入游戏页不再空等 30s)。"
+                        },
+                        {
+                            "type": "if_stage",
+                            "stages": [
+                                "update"
+                            ],
+                            "then": [
+                                {
+                                    "type": "wait_text",
+                                    "text": [
+                                        "有需要更新的内容",
+                                        "开始更新资源",
+                                        "正在检测资源更新",
+                                        "登录",
+                                        "点击进入游戏"
+                                    ],
+                                    "min_score": 0.4,
+                                    "need_refine": false,
+                                    "timeout": 30,
+                                    "interval": 1.5
+                                },
+                                {
+                                    "type": "if_text",
+                                    "text": [
+                                        "有需要更新的内容"
+                                    ],
+                                    "min_score": 0.4,
+                                    "need_refine": false,
+                                    "log_miss": false,
+                                    "region_rel": [
+                                        0.25,
+                                        0.24,
+                                        0.75,
+                                        0.82
+                                    ],
+                                    "then": [
+                                        {
+                                            "type": "wait_update_done",
+                                            "name": "资源更新",
+                                            "timeout": 600,
+                                            "interval": 4,
+                                            "abort_on_fail": true,
+                                            "abort_reason": "资源更新未完成/异常, 中止启动模块(不带着更新界面继续登录链)",
+                                            "_note": "提示在屏时本原语自己点「确定」(最多3次), 然后按底部进度等待; 完成判据=登录页(登录/登录其他账号/账号掩码), 超时或提示点不掉则如实失败。进度带取 0.70~0.98: 0.78~0.93 的 108px 窄带 RapidOCR 检不出(2026-10-23 实测)。"
+                                        }
+                                    ],
+                                    "else": []
+                                },
+                                {
+                                    "type": "if_text",
+                                    "text": [
+                                        "开始更新资源",
+                                        "正在检测资源更新"
+                                    ],
+                                    "min_score": 0.4,
+                                    "need_refine": false,
+                                    "log_miss": false,
+                                    "region_rel": [
+                                        0.0,
+                                        0.7,
+                                        1.0,
+                                        0.98
+                                    ],
+                                    "then": [
+                                        {
+                                            "type": "wait_update_done",
+                                            "name": "资源更新(已在下载)",
+                                            "timeout": 600,
+                                            "interval": 4,
+                                            "abort_on_fail": true,
+                                            "abort_reason": "资源更新未完成/异常, 中止启动模块(不带着更新界面继续登录链)"
+                                        }
+                                    ],
+                                    "else": []
+                                }
+                            ],
+                            "else": []
+                        },
+                        {
+                            "_note": "need_restart: 前台不是小花仙(或界面认不出) -> 关掉重开; 已在登录/进入游戏页则不重启。"
+                        },
+                        {
+                            "type": "if_stage",
+                            "stages": [
+                                "enter_game",
+                                "login"
+                            ],
+                            "then": [],
+                            "else": [
+                                {
+                                    "type": "restart_app",
+                                    "timeout": 20,
+                                    "_note": "app_package 为空时用 DEFAULT_GAME_PACKAGE=com.taomee.hua; 停应用->等3s->拉起"
+                                }
+                            ]
+                        },
+                        {
+                            "_note": "===== 登录链(切号 -> 登录 -> 进入游戏 -> wait_scene), 只此一份 ====="
+                        },
+                        {
+                            "type": "wait_text",
+                            "text": [
+                                "切换",
+                                "点击进入游戏",
+                                "进入游戏"
+                            ],
+                            "timeout": 30,
+                            "interval": 1.0,
+                            "_note": "2026-12-02 实机: 加载页会出现「正在进入游戏」, 模糊匹配会误判就绪; 改 exact=True, 只认整块等于「切换」/「点击进入游戏」/「进入游戏」。",
+                            "exact": true
+                        },
+                        {
+                            "type": "if_config",
+                            "key": "enable_switch",
+                            "value": true,
+                            "then": [
+                                {
+                                    "_note": "同号跳过(2026-10-03 用户决策+实机验证): 登录页中央恒显示当前选中账号掩码块(实测 abc****de@rel 0.508,0.395, ****格式未变), 尾部==target_tail 时什么都不做、直接落到后面的「登录」—— 目标账号本就是当前账号时免开切号 UI(当晚故障若有此步可直接成功)。尾号解析与 click_account_tail 同一套(尾部数字+****校验)。"
+                                },
+                                {
+                                    "type": "if_account_tail",
+                                    "tail": "${target_tail}",
+                                    "region_rel": [
+                                        0.3,
+                                        0.3,
+                                        0.8,
+                                        0.55
+                                    ],
+                                    "then": [],
+                                    "else": [
+                                        {
+                                            "_note": "切号入口(2026-10-03 实机定位+点击验证): 登录页改版后入口是账号行右端的灰色向下箭头˅(=b1_switch_down.png 模板本体), 实测 rel(0.7745,0.3995)(与旧版历史坐标 0.7727,0.3944 几乎同位, 页面元素微移), 点击展开**中央**账号列表(条目 abc****de@0.508,0.395 / abc****de@0.509,0.500)。旧 click_text['切换'] 点的是右缘功能菜单项(公告/找回/客服同列), 不是切号按钮。模板默认 sqdiff 全图匹配即精确命中(score 0.991-0.999 全尺度、无假阳性), region 仅作提速保险。合规改造(2026-10-04 zcode-20261004-3): 删 fallback_rel(实测坐标属直接坐标, 新规则禁止), 模板未命中即 abort_on_fail 如实中止。"
+                                        },
+                                        {
+                                            "type": "click_template",
+                                            "template": "b1_switch_down.png",
+                                            "threshold": 0.8,
+                                            "region_rel": [
+                                                0.68,
+                                                0.3,
+                                                0.88,
+                                                0.5
+                                            ],
+                                            "abort_on_fail": true,
+                                            "abort_reason": "切换账号: 登录页未找到账号行下拉箭头(界面可能已改版), 为避免沿用当前账号误登录, 中止本轮",
+                                            "delay": 1.8
+                                        },
+                                        {
+                                            "_note": "账号列表为中央纵列(行距≈0.105), 旧区域 [0.80,0.03,1.0,0.65] 在右缘完全盖不住(本次故障第二根因: 即使列表被打开也找不到条目)。region 放宽到中央整列; 「登录其他账号」等无 **** 的块不会被尾号匹配误点。"
+                                        },
+                                        {
+                                            "type": "click_account_tail",
+                                            "tail": "${target_tail}",
+                                            "region_rel": [
+                                                0.3,
+                                                0.3,
+                                                0.8,
+                                                0.9
+                                            ],
+                                            "min_score": 0.4,
+                                            "abort_on_fail": true,
+                                            "delay": 1.5
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "type": "if_text",
+                            "text": [
+                                "登录"
+                            ],
+                            "min_score": 0.35,
+                            "then": [
+                                {
+                                    "type": "click_text",
+                                    "text": [
+                                        "登录"
+                                    ],
+                                    "delay": 2.0
+                                }
+                            ]
+                        },
+                        {
+                            "_note": "决策A1(2026-10-06 用户): 删除原『已在主界面?』预检 —— 点完登录必然还要点『点击进入游戏』, 预检在登录界面只产出一条 MISS 日志属纯浪费; 自动进入游戏的罕见情况由本循环未命中 + 后续 wait_scene 自然兜住。轮数 2026-10-06 用户定值 8→3(约 15s 覆盖): 公告若延迟超此窗口才弹出, 由第 6 步脱困 close_dialog 兜底关闭, 不再靠拉长轮数硬等。公告窗口说明: 「公告」会盖住『点击进入游戏』, 故用公告面板独有的页签名守卫(不能拿「公告」当锚点: 子串撞「版本公告」)。公告✕用通用 close_online_small 模板 tight region 定位(带公告文字守卫, 非全局兜底), fallback_rel 已于 10-04-3 清理。"
+                        },
+                        {
+                            "type": "retry_loop",
+                            "max_rounds": 3,
+                            "do": [
+                                {
+                                    "type": "if_text",
+                                    "need_refine": false,
+                                    "text": [
+                                        "版本公告",
+                                        "维护公告",
+                                        "防诈骗提示"
+                                    ],
+                                    "min_score": 0.4,
+                                    "then": [
+                                        {
+                                            "type": "click_template",
+                                            "template": "close_online_small.png",
+                                            "threshold": 0.85,
+                                            "region_rel": [
+                                                0.8,
+                                                0.05,
+                                                0.92,
+                                                0.2
+                                            ],
+                                            "delay": 1.5
+                                        }
+                                    ]
+                                },
+                                {
+                                    "type": "if_text",
+                                    "text": [
+                                        "点击进入游戏",
+                                        "进入游戏"
+                                    ],
+                                    "min_score": 0.35,
+                                    "then": [
+                                        {
+                                            "type": "click_text",
+                                            "text": [
+                                                "点击进入游戏",
+                                                "进入游戏"
+                                            ],
+                                            "mark": true,
+                                            "delay": 2.0
+                                        }
+                                    ]
+                                }
+                            ],
+                            "fail_do": [
+                                {
+                                    "type": "sleep",
+                                    "seconds": 3.0
+                                }
+                            ]
+                        },
+                        {
+                            "_note": "决策B(2026-10-06 用户): 主界面等待改用场景注册表, 日志呈现为 [场景判断]。A/B 逻辑修正(2026-10-06 用户, 16:35 实弹启动软失败后定立): 点完「进入游戏」后有两种可能 —— A.今日未签到, 弹出签到窗; B.今日已签到, 进入户外主界面。故本等待写成 scene 列表[\"户外主界面\",\"签到中\"]: 任一场景命中即成功、谁先出现走谁 —— 签到窗可见即启动成功(等价于跳过底栏判断, 直接进签到段), 已签到则底栏正常匹配 10s 足够。原『签到窗盖底栏→等待超时软失败→stop_round 中止整轮』的已知边界就此消除, 不再需要『静默等待』变体。等待定值 10s 维持三轮裁决结果。"
+                        },
+                        {
+                            "type": "wait_scene",
+                            "scene": [
+                                "户外主界面",
+                                "签到中"
+                            ],
+                            "timeout": 10,
+                            "interval": 1.5
+                        },
+                        {
+                            "_note": "===== 签到段(冷启动进入游戏后) ====="
+                        },
+                        {
+                            "type": "sleep",
+                            "seconds": 2.0
+                        },
+                        {
+                            "type": "if_text",
+                            "need_refine": false,
+                            "text": [
+                                "点击签到"
+                            ],
+                            "min_score": 0.4,
+                            "then": [
+                                {
+                                    "type": "retry_loop",
+                                    "max_rounds": 3,
+                                    "_note": "点击常被吞: 每轮点一次「点击签到」, mark 真实命中即本轮成功退出; 整轮无命中则自动 close_dialog 脱困后重试",
+                                    "do": [
+                                        {
+                                            "type": "click_text",
+                                            "text": [
+                                                "点击签到"
+                                            ],
+                                            "mark": true,
+                                            "delay": 2.0
+                                        },
+                                        {
+                                            "type": "sleep",
+                                            "seconds": 1.5
+                                        }
+                                    ]
+                                },
+                                {
+                                    "type": "reward_dialog",
+                                    "wait": 5.0,
+                                    "tries": 2,
+                                    "keywords": [
+                                        "恭喜获得",
+                                        "等级提升",
+                                        "点击任意处关闭",
+                                        "点击任意处"
+                                    ],
+                                    "name": "签到奖励弹窗",
+                                    "_note": "D13(2026-10-20 方案A): 原为 wait_text(5s) + if_text(仅认页脚词) + 点页脚文字 —— 弹窗消失时会点击穿透。现统一「领取成功界面」原语: 标题优先、页脚兜底, 仍是 5s 窗口; required=false —— 当日已签或无奖励属常态, 未见弹窗只打印不登记失败"
+                                },
+                                {
+                                    "type": "close_dialog",
+                                    "only_types": [
+                                        "corner",
+                                        "corner_white"
+                                    ],
+                                    "delay": 2.0,
+                                    "_note": "用右上角关闭按钮(颜色定位)退出签到界面"
+                                },
+                                {
+                                    "type": "sleep",
+                                    "seconds": 1.0
+                                },
+                                {
+                                    "type": "if_scene",
+                                    "scene": "户外主界面",
+                                    "min_score": 0.4,
+                                    "_note": "归位复核(决策C): 签到界面已关, 底部导航带可见=户外主界面",
+                                    "then": [],
+                                    "else": [
+                                        {
+                                            "type": "close_dialog",
+                                            "delay": 1.5,
+                                            "_note": "脱困一次: 签到面板还在/被弹窗挡住 -> 再关一次"
+                                        },
+                                        {
+                                            "type": "wait_scene",
+                                            "scene": "户外主界面",
+                                            "timeout": 5,
+                                            "interval": 1.0
+                                        },
+                                        {
+                                            "type": "if_scene",
+                                            "scene": "户外主界面",
+                                            "min_score": 0.4,
+                                            "_note": "两轮仍未归位: 如实报出(后续模块各自带归位能力)",
+                                            "then": [],
+                                            "else": []
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "_note": "决策C(2026-10-06 用户): 收尾复核改 if_scene 户外主界面; 未归位脱困两轮(close_dialog 关弹窗 + 补点进入游戏 + wait_scene), 两轮仍不行如实放弃(后续模块自带归位链, 不在这里假装成功)。"
+                        },
+                        {
+                            "type": "if_scene",
+                            "scene": "户外主界面",
+                            "min_score": 0.4,
+                            "then": [],
+                            "else": [
+                                {
+                                    "_note": "第1轮脱困-尝试: 关掉挡屏弹窗(公告/更新提示/迟到弹出的签到窗等)后再点一次进入游戏"
+                                },
+                                {
+                                    "type": "close_dialog",
+                                    "delay": 1.5
+                                },
+                                {
+                                    "type": "click_text",
+                                    "text": [
+                                        "点击进入游戏",
+                                        "进入游戏"
+                                    ],
+                                    "delay": 2.5
+                                },
+                                {
+                                    "type": "wait_scene",
+                                    "scene": "户外主界面",
+                                    "timeout": 10,
+                                    "interval": 1.5
+                                },
+                                {
+                                    "type": "if_scene",
+                                    "scene": "户外主界面",
+                                    "min_score": 0.4,
+                                    "then": [],
+                                    "else": [
+                                        {
+                                            "_note": "第2轮脱困-尝试: 再关一次弹窗并补点一次"
+                                        },
+                                        {
+                                            "type": "close_dialog",
+                                            "delay": 1.5
+                                        },
+                                        {
+                                            "type": "click_text",
+                                            "text": [
+                                                "点击进入游戏",
+                                                "进入游戏"
+                                            ],
+                                            "delay": 2.5
+                                        },
+                                        {
+                                            "type": "wait_scene",
+                                            "scene": "户外主界面",
+                                            "timeout": 10,
+                                            "interval": 1.5
+                                        },
+                                        {
+                                            "type": "if_scene",
+                                            "scene": "户外主界面",
+                                            "min_score": 0.4,
+                                            "then": [],
+                                            "else": [
+                                                {
+                                                    "_note": "两轮仍未确认进入主界面: 如实放弃(后续模块自带归位链, 不会在这里假装成功)"
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "type": "sleep",
+                            "seconds": 1.0
+                        },
+                        {
+                            "type": "ensure_home",
+                            "_note": "启动完成后归位自己家园"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sleep",
+            "seconds": 0.3
+        }
     ]
 }

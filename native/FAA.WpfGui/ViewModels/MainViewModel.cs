@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using FAA.WpfGui.Models;
 using FAA.WpfGui.Services;
 
@@ -61,6 +62,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private CancellationTokenSource? _statusLoopCts;
     private int _statusFailStreak;
+
+    /// <summary>服务层/设备层连接状态机(纯逻辑, 见 Services/ConnectionStateMachine.cs)。</summary>
+    private readonly ConnectionStateMachine _conn = new();
 
     // ---- SSE 推送通道(NP-sse) ----
     /// <summary>SSE 客户端(服务就绪后启动; log→LogStore / status→状态 / failure→浮层, 见 StartSse)。</summary>
@@ -214,6 +218,34 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private Brush _connDotBrush = UiBrushes.Warn;
 
+    // ---- 服务层/设备层状态(设置页连接卡片与三处连接按钮共用) ----
+    [ObservableProperty]
+    private string _serviceStateText = "探测中…";
+
+    [ObservableProperty]
+    private Brush _serviceStateBrush = UiBrushes.Warn;
+
+    [ObservableProperty]
+    private string _deviceStateText = "状态未知";
+
+    [ObservableProperty]
+    private Brush _deviceStateBrush = UiBrushes.Sub;
+
+    [ObservableProperty]
+    private string _connectButtonText = "连接设备";
+
+    [ObservableProperty]
+    private string _connectButtonTip = "连接模拟器（ADB 127.0.0.1:16384）";
+
+    [ObservableProperty]
+    private bool _isRetryingService;
+
+    /// <summary>连接按钮可用性(服务在线 + 非连接中 + 运行中不重复连接)。</summary>
+    public bool CanConnectDevice => _conn.CanConnect(Session.IsRunning);
+
+    /// <summary>「重试服务」可用性(执行中禁用防连点)。</summary>
+    public bool CanRetryService => !IsRetryingService;
+
     [ObservableProperty]
     private string _resolutionText = "待读取";
 
@@ -230,6 +262,99 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ConnDotBrush = dot;
     }
 
+    /// <summary>服务层状态文案/颜色(设置页「服务状态」行)。</summary>
+    private void SyncServiceUi()
+    {
+        switch (_conn.Service)
+        {
+            case ServiceConnState.Online:
+                ServiceStateText = $"服务在线 (:{Session.Port})";
+                ServiceStateBrush = UiBrushes.Ok;
+                break;
+            case ServiceConnState.Degraded:
+                ServiceStateText = "服务运行中，状态接口读取超时（自动重试中）";
+                ServiceStateBrush = UiBrushes.Warn;
+                break;
+            case ServiceConnState.Offline:
+                ServiceStateText = "服务不可达";
+                ServiceStateBrush = UiBrushes.Err;
+                break;
+            case ServiceConnState.Restarting:
+                ServiceStateText = "后端重启中…（引擎重载需 10-30s）";
+                ServiceStateBrush = UiBrushes.Warn;
+                break;
+            case ServiceConnState.Starting:
+                ServiceStateText = $"正在探测/启动服务 (:{Session.Port})…";
+                ServiceStateBrush = UiBrushes.Warn;
+                break;
+            default:
+                ServiceStateText = "探测中…";
+                ServiceStateBrush = UiBrushes.Warn;
+                break;
+        }
+    }
+
+    /// <summary>设备层状态文案/颜色/按钮文案与可用性(设置页 + 主页 + 调试页共用)。</summary>
+    private void SyncDeviceUi()
+    {
+        DeviceStateText = _conn.DeviceText;
+        DeviceStateBrush = _conn.Device switch
+        {
+            DeviceConnState.Connected => UiBrushes.Ok,
+            DeviceConnState.Connecting => UiBrushes.Warn,
+            DeviceConnState.Failed => UiBrushes.Err,
+            _ => UiBrushes.Sub,
+        };
+        ConnectButtonText = _conn.ActionText;
+        ConnectButtonTip = _conn.ActionTip(Session.IsRunning);
+        OnPropertyChanged(nameof(CanConnectDevice));
+    }
+
+    private void MarkServiceOnline()
+    {
+        _conn.MarkServiceOnline();
+        IsServiceConnected = true;
+        SetOnlineBadge();
+        SyncServiceUi();
+        SyncDeviceUi();   // 服务态变化会改变连接按钮可用性与 ToolTip
+    }
+
+    private void MarkServiceDegraded()
+    {
+        _conn.MarkServiceDegraded();
+        IsServiceConnected = true;   // health 正常: 「关闭服务」仍可用
+        SetBadge($"状态接口超时, 服务仍在运行 (:{Session.Port})", UiBrushes.Warn);
+        SyncServiceUi();
+        SyncDeviceUi();
+    }
+
+    private void MarkServiceOffline()
+    {
+        _conn.MarkServiceOffline();
+        IsServiceConnected = false;
+        SetBadge(Session.OwnsService
+            ? $"服务不可达, 可在「设置 → 重启后端」恢复 (:{Session.Port})"
+            : $"服务不可达, 等待外部服务恢复… (:{Session.Port})", UiBrushes.Err);
+        SyncServiceUi();
+        SyncDeviceUi();
+    }
+
+    private void SetOnlineBadge()
+    {
+        SetBadge(Session.OwnsService
+            ? $"服务在线 (:{Session.Port}, 本窗口托管)"
+            : Session.ApiBaseOverride is not null
+                ? $"服务在线 (--api-base :{Session.Port})"
+                : $"服务在线 (:{Session.Port})", UiBrushes.Ok);
+    }
+
+    partial void OnIsServiceConnectedChanged(bool value) => SyncDeviceUi();
+
+    partial void OnIsRetryingServiceChanged(bool value) => RetryServiceCommand.NotifyCanExecuteChanged();
+
+    /// <summary>顶栏状态徽章点击: 跳到「设置 → 连接」卡片(徽章仅展示, 不承载动作)。</summary>
+    public void OpenConnectionSettings() => NavigateTo("settings");
+
     // ==================== 启动序列(契约5) ====================
 
     /// <summary>
@@ -245,6 +370,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
         _startupDone = true;
+
+        // 服务层进入「启动/探测中」: 设置页连接卡片的服务状态同步可见
+        _conn.MarkServiceStarting();
+        SyncServiceUi();
+        SyncDeviceUi();
 
         // --api-base 覆盖(批 21): 跳过三态探测/服务托管直连指定服务(调试/连 Mock 用)。
         // 连不上就让状态轮询/各页如实报错, 不代偿、不重起 —— 与 faa 模式同语义(绝不 spawn 服务)。
@@ -468,35 +598,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 DebugTrace.Log($"status poll health: success={health.Success} alive={alive} err={health.Error}");
                 if (alive)
                 {
-                    SetBadge($"状态接口超时, 服务仍在运行 (:{Session.Port})", UiBrushes.Warn);
-                    IsServiceConnected = true;
+                    MarkServiceDegraded();
                 }
                 else
                 {
                     // 2026-11-19: 「重试中」只代表继续轮询 HTTP; 托管服务的真正恢复入口是
                     // 「设置 → 重启后端」(服务不可达时保持可用)。外部服务只能等其恢复。
-                    SetBadge(Session.OwnsService
-                        ? $"服务不可达, 可在「设置 → 重启后端」恢复 (:{Session.Port})"
-                        : $"服务不可达, 等待外部服务恢复… (:{Session.Port})", UiBrushes.Err);
-                    IsServiceConnected = false;   // A3: 连续失败=已断开 → 「关闭服务」入口禁用
+                    MarkServiceOffline();
                 }
             }
             return;
         }
         _statusFailStreak = 0;
-        SetBadge(Session.OwnsService
-            ? $"已连接 (:{Session.Port}, 本窗口托管服务)"
-            : Session.ApiBaseOverride is not null
-                ? $"已连接 (--api-base :{Session.Port})"
-                : $"已连接现有实例 (:{Session.Port})", UiBrushes.Ok);
-        IsServiceConnected = true;   // A3: 服务可达 → 「关闭服务」入口可用
         ApplyStatus(r.Value);
     }
 
-    /// <summary>应用状态快照: 徽章 + 会话字段 + 下发子页(契约1 的锁定数据源)。</summary>
+    /// <summary>应用状态快照: 徽章/服务态 + 会话字段 + 下发子页(契约1 的锁定数据源)。
+    /// SSE status 事件同样走本方法 —— 收到合法快照即视为服务在线, 消除「SSE 有数据但徽章仍超时」。</summary>
     private void ApplyStatus(StatusSnapshot s)
     {
-        Session.LastStatus = s;
+        _statusFailStreak = 0;
+        Session.LastStatus = s;   // 先落快照: 连接按钮可用性依赖 running, 避免滞后一轮
+        if (_conn.Service != ServiceConnState.Restarting)
+        {
+            MarkServiceOnline();
+        }
+        _conn.SetDeviceFromStatus(s.Connected);
+        SyncDeviceUi();
         // confirm_page_close: webui.html:447 同款口径(非 false 即 true)
         Session.ConfirmPageClose = s.ConfirmPageClose;
         Session.MinimizeToTray = s.MinimizeToTray;
@@ -554,8 +682,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var r = await proxy.ShutdownAsync();
         if (r.Success && r.Value?.Ok == true)
         {
-            IsServiceConnected = false;   // 入口即刻禁用(徽章随即转「服务已关闭」, 轮询失败 2 轮后转「服务不可达」)
+            MarkServiceOffline();   // 入口即刻禁用(徽章随即转「服务已关闭」, 轮询失败 2 轮后转「服务不可达」)
             SetBadge("服务已关闭", UiBrushes.Err);
+            SyncDeviceUi();
             await RefreshStatusNowAsync();   // 成功后状态刷新
         }
         else
@@ -564,6 +693,166 @@ public partial class MainViewModel : ObservableObject, IDisposable
             DialogService.Warn($"关闭服务失败:\n{r.Error}", "FAA 原生窗口");
         }
     }
+
+    // ==================== 状态恢复 / 设备连接(设置页与主页/调试页共用) ====================
+
+    /// <summary>「重试服务」: 立即拉一次 status; 失败再用 health 复核并回写 Degraded/Offline。
+    /// 状态接口超时(health 正常)时, 这是设置页连接卡片的就地恢复入口。</summary>
+    [RelayCommand(CanExecute = nameof(CanRetryService))]
+    public async Task RetryServiceAsync()
+    {
+        if (IsRetryingService)
+        {
+            return;
+        }
+        IsRetryingService = true;
+        ServiceStateText = "重试中…";
+        ServiceStateBrush = UiBrushes.Warn;
+        try
+        {
+            var proxy = Session.Proxy;
+            if (proxy is null)
+            {
+                MarkServiceOffline();
+                return;
+            }
+            var r = await proxy.GetStatusAsync();
+            if (r.Success && r.Value is not null)
+            {
+                ApplyStatus(r.Value);
+                return;
+            }
+            var health = await proxy.GetHealthAsync();
+            bool alive = health.Success && health.Value.ValueKind == System.Text.Json.JsonValueKind.Object
+                && health.Value.TryGetProperty("service", out var svc)
+                && svc.ValueKind == System.Text.Json.JsonValueKind.String
+                && svc.GetString() == "faa";
+            DebugTrace.Log($"retry-service: statusErr={r.Error} healthAlive={alive}");
+            if (alive)
+            {
+                MarkServiceDegraded();
+            }
+            else
+            {
+                MarkServiceOffline();
+            }
+        }
+        finally
+        {
+            IsRetryingService = false;
+            SyncServiceUi();   // 清掉「重试中…」文案(状态未变时恢复对应文案)
+        }
+    }
+
+    /// <summary>重启开始: 服务层转 Restarting, 期间禁止「关闭服务」与设备连接。</summary>
+    public void BeginRestart()
+    {
+        _conn.MarkServiceRestarting();
+        IsServiceConnected = false;
+        SetBadge($"后端重启中… (:{Session.Port})", UiBrushes.Warn);
+        SyncServiceUi();
+        SyncDeviceUi();
+    }
+
+    /// <summary>重启结束: 成功回 Starting(随后 RefreshStatus 转 Online), 失败直接 Offline。</summary>
+    public void EndRestart(bool success)
+    {
+        if (success)
+        {
+            _conn.MarkServiceStarting();
+        }
+        else
+        {
+            _conn.MarkServiceOffline();
+            IsServiceConnected = false;
+            SetBadge(Session.OwnsService
+                ? $"服务不可达, 可在「设置 → 重启后端」恢复 (:{Session.Port})"
+                : $"服务不可达, 等待外部服务恢复… (:{Session.Port})", UiBrushes.Err);
+        }
+        SyncServiceUi();
+        SyncDeviceUi();
+    }
+
+    /// <summary>
+    /// 连接设备(设置页/主页/调试页共用):
+    ///   - 服务非 Online 直接拒绝(先恢复服务);
+    ///   - 已连接且运行中拒绝; 已连接且空闲先二次确认;
+    ///   - POST /api/connect 用 60s 超时(后端 MAA 连接+首帧+adb 直读可能 &gt;10s);
+    ///   - 无 HTTP 响应(超时/断连)后再用 /api/status 复核 3 次(2s 间隔), 避免误报「连接失败」。
+    /// </summary>
+    public async Task<(bool Ok, string Message)> ConnectDeviceAsync()
+    {
+        var proxy = Session.Proxy;
+        if (proxy is null)
+        {
+            return (false, "服务未就绪");
+        }
+        if (!_conn.IsServiceOnline)
+        {
+            return (false, _conn.IsServiceDegraded
+                ? "服务状态读取超时，请先点「重试」恢复服务"
+                : "服务不可达，请先恢复服务");
+        }
+        if (_conn.IsDeviceConnected)
+        {
+            if (Session.IsRunning)
+            {
+                return (false, "流程运行中，不能重新连接");
+            }
+            if (!DialogService.Confirm(
+                    "设备已连接，重新连接会重置当前设备会话。\n\n确定要重新连接吗？",
+                    "FAA 原生窗口", defaultCancel: true))
+            {
+                return (false, "已取消重新连接");
+            }
+        }
+
+        _conn.BeginConnect();
+        SyncDeviceUi();
+        DebugTrace.Log("connect-device: begin");
+        try
+        {
+            var r = await proxy.ConnectAsync(TimeSpan.FromSeconds(60));
+            DebugTrace.Log($"connect-device: post success={r.Success} ok={r.Value?.Ok} err={r.Error}");
+            if (r.Success && r.Value?.Ok == true)
+            {
+                _conn.EndConnect(true);
+                SyncDeviceUi();
+                await RefreshStatusNowAsync();
+                return (true, "连接成功（ADB 已连上模拟器）");
+            }
+
+            // 有 HTTP 响应(如 502 ADB 连不上) → 确定失败; 无响应(StatusCode=0, 超时/断连)
+            // 才用 status 复核 —— 后端可能已连上, 只是 POST 响应超时。
+            if (r.StatusCode == 0)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    await Task.Delay(2000);
+                    var s = await proxy.GetStatusAsync();
+                    if (s.Success && s.Value?.Connected == true)
+                    {
+                        _conn.EndConnect(true);
+                        ApplyStatus(s.Value);
+                        DebugTrace.Log($"connect-device: confirmed by status #{i + 1}");
+                        return (true, "连接成功（状态复核确认）");
+                    }
+                }
+            }
+            _conn.EndConnect(false);
+            SyncDeviceUi();
+            return (false, $"连接失败: {Trunc(r.Error)}");
+        }
+        catch (Exception ex)
+        {
+            _conn.EndConnect(false);
+            SyncDeviceUi();
+            DebugTrace.Log($"connect-device: EX {ex.GetType().Name}: {ex.Message}");
+            return (false, $"连接失败: {ex.GetType().Name}");
+        }
+    }
+
+    private static string Trunc(string s) => string.IsNullOrEmpty(s) ? "" : (s.Length > 160 ? s[..160] : s);
 
     /// <summary>致命错误框 + 退出(webui_app.py _msgbox 0x10 错误图标同款; code: 2=端口冲突, 3=启动失败)。</summary>
     private async Task ShowFatalAndExitAsync(int exitCode, string text)

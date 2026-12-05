@@ -18,6 +18,9 @@ import numpy as np
 
 from .._failures import report_failure
 
+# 2026-12-02: 启动阶段默认游戏包名(config.app_package 为空时的兜底)。
+DEFAULT_GAME_PACKAGE = "com.taomee.hua"
+
 class _DeviceMixin:
     # ---- 设备 ----
 
@@ -176,6 +179,103 @@ class _DeviceMixin:
         report_failure(self._module, f"启动 App 后 {timeout:g}s 未检测到前台: {package}")
         print(f"  [启动] 启动后 {timeout:g}s 未检测到前台: {package} (继续原更新守卫)")
         return False
+
+    def target_package(self) -> str:
+        """目标游戏包名: config.app_package 优先, 空则用 DEFAULT_GAME_PACKAGE(2026-12-02)。"""
+        return str(self.config.get("app_package", "") or "").strip() or DEFAULT_GAME_PACKAGE
+
+    def stop_app(self, package: str = "") -> bool:
+        """关闭游戏客户端: 优先 MaaFw post_stop_app, 降级 adb am force-stop(2026-12-02)。
+
+        与 _finish_action 的停应用口径一致; 失败只如实登记, 不重试不抛出。
+        """
+        pkg = (package or self.target_package()).strip()
+        if not pkg:
+            print("  [启动] 未配置包名, 跳过关闭客户端")
+            return False
+        ctrl = getattr(self, "_ctrl", None)
+        if ctrl is not None and hasattr(ctrl, "post_stop_app"):
+            try:
+                self._post(ctrl, "stop_app", pkg, desc=f"关闭客户端 {pkg}")
+                print(f"  [启动] 已关闭客户端(MaaFw): {pkg}")
+                return True
+            except Exception as e:  # noqa: BLE001
+                print(f"  [启动] MaaFw post_stop_app 失败: {e}; 回退 adb")
+        try:
+            r = subprocess.run(
+                [self.adb_path, "-s", self.address, "shell", "am", "force-stop", pkg],
+                capture_output=True, timeout=15)
+            if r.returncode == 0:
+                print(f"  [启动] 已关闭客户端(adb force-stop): {pkg}")
+                return True
+            print(f"  [启动] adb force-stop 失败: rc={r.returncode}")
+        except Exception as e:  # noqa: BLE001
+            print(f"  [启动] adb force-stop 异常: {e}")
+        return False
+
+    def restart_app(self, package: str = "", activity: str = "", timeout: float = 20.0) -> bool:
+        """关游戏 → 等 3s → 重开(2026-12-02): 供启动阶段的 need_restart 使用, 保证链路干净。"""
+        pkg = (package or self.target_package()).strip()
+        act = (activity or str(self.config.get("app_activity", "") or "")).strip()
+        print(f"  [启动] need_restart: 关闭 {pkg} 后重新启动")
+        self.stop_app(pkg)
+        time.sleep(3.0)
+        return self.launch_app(pkg, act, timeout)
+
+    def detect_startup_stage(self, img=None) -> tuple[str, list[str]]:
+        """判定当前处于启动链的哪个阶段(2026-12-02)。只读不点击。
+
+        返回 (stage, evidence)。阶段:
+          in_game     场景「家园界面」/「户外主界面」 —— 已在游戏内(默认已签到)
+          signin      场景「签到中」/ OCR「点击签到」
+          update      「有需要更新的内容」/「开始更新资源」/「正在检测资源更新」
+          enter_game  「点击进入游戏」/「进入游戏」
+          login       「登录」/ 账号掩码 xxx****xx
+          need_restart 前台包名 != 目标包名(含包名为空/认不出界面) —— 需关掉重开
+        """
+        img = img if img is not None else self.screenshot()
+        if img is None:
+            print("[启动阶段] 截图失败 -> need_restart")
+            return "need_restart", ["截图失败"]
+        texts = [str(b.get("text", "")) for b in self._ocr_frame(img, need_split=False)[0]]
+
+        def hit(kws):
+            return [k for k in kws if any(k in t for t in texts)]
+
+        for stage, kws in (
+            ("signin", ["点击签到"]),
+            ("update", ["有需要更新的内容", "开始更新资源", "正在检测资源更新"]),
+            ("enter_game", ["点击进入游戏", "进入游戏"]),
+        ):
+            found = hit(kws)
+            if found:
+                print(f"[启动阶段] stage={stage} 证据={found}")
+                return stage, found
+        # login 收紧为「整块等于 登录/登录其他账号」或含账号掩码 ****,
+        # 避免游戏内其它面板的「登录奖励」类文字误判(2026-12-02)。
+        login_ev = [t for t in texts
+                    if "****" in t or t.strip() in ("登录", "登录其他账号")]
+        if login_ev:
+            print(f"[启动阶段] stage=login 证据={login_ev[:2]}")
+            return "login", login_ev[:2]
+        # 场景判定(家园/户外): 同帧复用, 零额外 OCR
+        try:
+            if self.judge_scene("家园界面", img=img, quiet=True):
+                print("[启动阶段] stage=in_game 证据=['家园界面']")
+                return "in_game", ["家园界面"]
+            if self.judge_scene("户外主界面", img=img, quiet=True):
+                print("[启动阶段] stage=in_game 证据=['户外主界面']")
+                return "in_game", ["户外主界面"]
+        except Exception:  # noqa: BLE001
+            pass
+        # 前台包名兜底: 只要不是目标包名, 一律按 need_restart(关掉重开)
+        fg = self._current_package()
+        tgt = self.target_package()
+        if fg != tgt:
+            print(f"[启动阶段] stage=need_restart (前台={fg or '未读到'}, 目标={tgt})")
+            return "need_restart", [f"foreground={fg or 'unknown'}"]
+        print(f"[启动阶段] stage=need_restart (前台=目标包名但界面不可识别)")
+        return "need_restart", ["界面不可识别"]
 
     def screenshot(self) -> np.ndarray | None:
         """截图, 并记录当前屏幕尺寸。返回 BGR ndarray。

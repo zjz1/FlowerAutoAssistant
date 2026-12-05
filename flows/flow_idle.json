@@ -1,8 +1,45 @@
 {
     "name": "挂机任务",
-    "description": "挂机任务功能待开发。当前为空流程, 不执行任何动作(模块通过)。",
-    "status": "pending",
+    "description": "挂机模块(2026-12-02 实现第一部分): 只做「是否需要挂机 + 还需挂多久(简化估算)」，不做「挂到点自动领取」(进阶, 另批)。流程: 子面板已在屏则直接判定, 否则 navigate 花灵派对 -> 载入守卫 -> 点左侧「时长礼包」-> party_remain 逐档判状态(黄钮=已解锁未领取 / 粉色对勾=已领取 / 灰钮=未解锁)估算剩余分钟(tiers=[1,5,15,30,60,90], target=90) -> 需挂机则停留花灵派对(面板保持打开, 在线时长继续累计) -> 已满则关子面板+主面板回户外/家园。已解锁档数=黄钮+已领取, 已在线=最高档阈值; 剩余=90-阈值(宁多勿欠)。面板未就绪或截图失败时保守按需挂机 90 分钟, 绝不误判已满。",
+    "status": "active",
     "steps": [
+        { "type": "if_text",
+          "text": ["1分钟在线礼包"],
+          "min_score": 0.4,
+          "then": [],
+          "else": [
+              { "type": "navigate", "target": "花灵派对", "max_rounds": 3 },
+              { "type": "wait_text", "text": ["时长礼包", "每日任务"], "timeout": 5, "interval": 1.0,
+                "_note": "载入守卫: navigate 命中后面板可能仍在加载(过场动画「XX正在飞向花灵派对」), 先等左侧导航出现再判定" },
+              { "type": "if_text",
+                "text": ["时长礼包"],
+                "min_score": 0.4,
+                "then": [
+                    { "type": "click_text", "text": ["时长礼包"], "delay": 1.2,
+                      "region_rel": [0.0, 0.36, 0.16, 0.60],
+                      "_note": "区域限定在左侧导航带: 防止命中子面板标题「派对时长礼包」" }
+                ],
+                "else": [] },
+              { "type": "sleep", "seconds": 1.0 }
+          ],
+          "_note": "2026-12-02 实机: 上次挂机/领取后子面板可能仍开着(左侧导航被盖, navigate 必 MISS), 此时直接判定, 不再重复进入" },
+        { "type": "party_remain",
+          "tiers": [1, 5, 15, 30, 60, 90],
+          "target_minutes": 90,
+          "then": [
+              { "_note": "需挂机: 停在花灵派对界面, 时长礼包子面板保持打开, 在线时长继续累计。本期不做「挂到点自动领取」。" }
+          ],
+          "else": [
+              { "_note": "已满 90 分钟: 先关子面板与花灵派对主面板, 再 ensure_home 回户外/家园。" },
+              { "type": "close_dialog", "only_types": ["anchor_color"], "delay": 1.0,
+                "_note": "关「派对时长礼包」子面板: 关闭注册表 anchor_color 以「1分钟在线礼包」标题为锚点找右上角粉色✕(2026-12-02 实机新增条目)" },
+              { "type": "sleep", "seconds": 1.0 },
+              { "type": "click_template", "template": "party_close.png", "threshold": 0.97,
+                "region_rel": [0.93, 0.0, 1.0, 0.12], "delay": 1.5,
+                "_note": "关花灵派对主面板(实测 0.999); 阈值 0.97 防家园右上角图标(实测 0.942)误点" },
+              { "type": "sleep", "seconds": 1.0 },
+              { "type": "ensure_home" }
+          ] },
         { "type": "sleep", "seconds": 0.3 }
     ]
 }

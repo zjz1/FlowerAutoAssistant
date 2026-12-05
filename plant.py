@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from ocr_engine import ADB_ADDRESS, ADB_PATH, stop_requested
 from ocr_engine._constants import PLANT_PRESETS_PATH
-from ui_ops import (IME_OK_REGION, close_reward_popup,
+from ui_ops import (IME_OK_REGION, REWARD_REGION_WIDE, close_reward_popup,
                     click_text_fine as _click_text_fine,
                     fine_blocks as _fine_blocks, save_shot as _save_shot,
                     texts as _texts)
@@ -29,6 +29,10 @@ from ui_ops import (IME_OK_REGION, close_reward_popup,
 PLANT_ENTRY_REGION = [0.70, 0.88, 1.0, 1.0]       # 自己家园底栏「一键种植」带
 PLANT_PANEL_REGION = [0.02, 0.02, 0.98, 0.98]     # 种植页整体（点击判据范围）
 PLANT_STATUS_REGION = [0.35, 0.10, 0.75, 0.15]    # 天气 / 肥力值 a/b（实机标定 2026-11-16）
+# 2026-12-02 实机: 上面这条整行 2x OCR 会把「当前为晴天9℃-12℃（肥力值：118/118）」合并成
+# 一块并丢掉前导 1 -> 读成 18/118, 导致种植回读误判「阶段2失败」(60 株实际已种下)。
+# 只裁「肥力值：a/b」这小段 2x OCR 可稳定读出 118/118（种植前 238/238 同法验证）。
+PLANT_FERT_REGION = [0.52, 0.10, 0.72, 0.17]      # 肥力值 a/b 聚焦区（2026-12-02 实机标定）
 PLANT_SELECTED_REGION = [0.16, 0.82, 0.35, 0.91]  # 当前已选 c/d（实机标定 2026-11-16）
 PLANT_SEARCH_DIALOG_REGION = [0.30, 0.30, 0.75, 0.70]  # 关键字输入框/确定
 PLANT_SEED_RESULT_REGION = [0.27, 0.15, 0.95, 0.82]    # 筛选后的种子列表（实机标定 2026-11-16）
@@ -205,7 +209,10 @@ HARVEST_TAB_REGION = [0.25, 0.10, 0.95, 0.18]        # 可收获(x)/可授粉(x)
 HARVEST_POLLEN_REGION = [0.13, 0.15, 0.35, 0.55]     # 授粉页左侧花粉列表
 HARVEST_PENDING_REGION = [0.35, 0.15, 0.98, 0.90]    # 授粉页右侧待授粉列表(2026-11-20; 实机校准)
 HARVEST_BTN_REGION = [0.92, 0.35, 1.0, 0.48]         # 右侧「一键收花」
-REWARD_REGION = [0.25, 0.25, 0.80, 0.78]             # 奖励弹窗
+REWARD_REGION = [0.25, 0.25, 0.80, 0.78]             # 失败提示弹窗(确定/确认)
+# 2026-12-02: 收获奖励弹窗标题 y≈0.239、页脚 y≈0.94, 旧窄区两者都盖不到 ->
+# 12-01 日志 L118-190 两次 OCR MISS + 2 张故障存证。复用 buy_seed/fairyland 已验证的宽区。
+REWARD_POPUP_REGION = REWARD_REGION_WIDE
 
 
 # ---------------- 基础（通用截图/精识在 ui_ops.py） ----------------
@@ -236,8 +243,14 @@ def _pair_near(blocks, anchor_kw: str):
 
 
 def read_panel_info(eng: EnginePort, img=None) -> dict:
-    """区域 OCR 采集种植页面信息。缺失字段记 None, 不猜。"""
+    """区域 OCR 采集种植页面信息。缺失字段记 None, 不猜。
+
+    2026-12-02: 肥力优先读聚焦区 PLANT_FERT_REGION —— 宽状态区会把天气+肥力合并成长行,
+    实测把 118/118 读成 18/118; 聚焦区读不到时再回退宽区(保持旧行为)。
+    """
+    img = img if img is not None else eng.screenshot()
     status = _fine_blocks(eng, PLANT_STATUS_REGION, 2, img)
+    fert_blocks = _fine_blocks(eng, PLANT_FERT_REGION, 2, img)
     selected = _fine_blocks(eng, PLANT_SELECTED_REGION, 2, img)
 
     weather = None
@@ -259,7 +272,7 @@ def read_panel_info(eng: EnginePort, img=None) -> dict:
             weather = t
             break
 
-    fert = _pair_near(status, "肥力值")
+    fert = _pair_near(fert_blocks, "肥力值") or _pair_near(status, "肥力值")
     sel = _pair_near(selected, "当前已选")
 
     info = {
@@ -288,7 +301,7 @@ def read_panel_info(eng: EnginePort, img=None) -> dict:
           f"{info['fertility_total'] if info['fertility_total'] is not None else '?'} "
           f"已选={info['selected_count'] if info['selected_count'] is not None else '?'}/"
           f"{info['plantable_total'] if info['plantable_total'] is not None else '?'}")
-    print(f"    [种植] 区域块: 状态{len(status)} 已选{len(selected)}")
+    print(f"    [种植] 区域块: 状态{len(status)} 肥力{len(fert_blocks)} 已选{len(selected)}")
     return info
 
 
@@ -1360,11 +1373,14 @@ def _close_plant_panel(eng: EnginePort) -> bool:
     return True
 
 
-def _wait_harvest_result(eng: EnginePort, timeout=8.0):
+def _wait_harvest_result(eng: EnginePort, timeout=8.0, allow_note: str = ""):
     """点「一键收花」后的结果: ('reward'|'no_harvest'|'unknown', blocks) 或 None。
 
     实机 2026-11-17: 已有已授粉花朵时, 可收获(x)>0 而可授粉(y)=0, 点一键收花会弹
     「提示 / 花园中目前没有能收获的花朵啦！ / 确定」——按无花可收处理, 点确定关闭, 不算失败。
+
+    allow_note: 调用方已判定「待授粉全部允许/无待授粉」时的证据串, 只用于日志
+    (2026-12-02 可观测性: 让「点收取」可追溯到允许集合判定)。
     """
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -1377,7 +1393,8 @@ def _wait_harvest_result(eng: EnginePort, timeout=8.0):
         extra = next((b for b in blocks
                       if _normalize_ocr_text(b.get("text", "")) == "收取"), None)
         if extra is not None and ("是否同时收获爱心地" in joined or "不收取" in joined):
-            print(f"    [收获] 爱心地确认弹窗({time.time() - t0:.1f}s) -> 点「收取」")
+            print(f"    [收获] 爱心地确认弹窗({time.time() - t0:.1f}s) -> 点「收取」"
+                  + (f" (待授粉已全部允许: {allow_note})" if allow_note else ""))
             eng.click_abs(int(extra["center"][0]), int(extra["center"][1]))
             time.sleep(1.5)
             continue
@@ -1420,8 +1437,12 @@ def _close_no_harvest_popup(eng: EnginePort) -> bool:
 
 
 def _close_reward_popup(eng: EnginePort) -> bool:
-    return close_reward_popup(eng, ("确定", "点击任意处关闭"),
-                              REWARD_REGION, tag="收获", fine_fallback=True)
+    # 2026-12-03: 标题中心优先 —— 页脚「点击任意处关闭」在半透明弹窗底部与聊天行重叠,
+    # OCR 合并块随聊天内容漂移; 「恭喜获得」字号大、位置稳且在弹窗内部, 点它更可靠。
+    # confirm=True: 点后复检标题是否消失, 未消失继续试下一个词。
+    return close_reward_popup(eng, ("恭喜获得", "确定", "点击任意处关闭"),
+                              REWARD_POPUP_REGION, tag="收获", fine_fallback=True,
+                              confirm=True)
 
 
 def run_plant_harvest(eng: EnginePort) -> bool:
@@ -1471,6 +1492,7 @@ def _run_plant_harvest(eng: EnginePort, state) -> bool:
     _save_shot(eng, "harvest_pollinate")
 
     # 4-5. 有待授粉 -> 仅当待授粉全部属于「允许不授粉收获」才收花
+    allow_note = "无待授粉"
     if y is None:
         print("    [收获] 可授粉计数未读到 -> 保守判定有待授粉, 跳过收花")
         _close_plant_panel(eng)
@@ -1495,6 +1517,7 @@ def _run_plant_harvest(eng: EnginePort, state) -> bool:
             print("    [收获] 待授粉含受保护花朵 -> 跳过收花")
             _close_plant_panel(eng)
             return True
+        allow_note = "/".join(sorted(pending)) or "无待授粉"
 
     # 收花
     if not eng.click_text(["一键收花", "收花"], region_rel=HARVEST_BTN_REGION,
@@ -1505,7 +1528,7 @@ def _run_plant_harvest(eng: EnginePort, state) -> bool:
         return False
     time.sleep(1.2)
     _save_shot(eng, "harvest_reward")
-    result = _wait_harvest_result(eng, 8.0)
+    result = _wait_harvest_result(eng, 8.0, allow_note=allow_note)
     if result is None:
         _save_shot(eng, "harvest_no_reward")
         print("    [收获] 收花后无奖励/失败弹窗, 结果不明")

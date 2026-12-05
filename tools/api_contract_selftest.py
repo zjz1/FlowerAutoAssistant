@@ -68,7 +68,8 @@ _EXERCISED: set[str] = set()
 DAILY_IDS = ["startup", "plant", "social", "energy", "claim", "daily", "idle"]
 MODULE_SETTINGS_KEYS = {
     "startup": ["enable_switch", "target_tail"],
-    "social": ["enable_water", "enable_shine", "enable_mine", "enable_rabbit", "enable_pollin"],
+    "social": ["enable_water", "enable_shine", "enable_mine", "enable_rabbit",
+               "enable_pollin", "pollin_max"],
     "claim": ["claim_online", "claim_party", "claim_hb", "claim_fairyland"],
     "daily": ["enable_like", "enable_hot_sale", "enable_baobao", "enable_baobao_buy"],
 }
@@ -80,6 +81,7 @@ MODULE_SETTINGS_META = {  # key -> (label, desc) —— 中文文案逐字节契
     "enable_mine": ("矿洞探险", "家族活动 4.1.3 · 每日礼包领取/次日「明日再来」跳过"),
     "enable_rabbit": ("守望兔子", "家族活动 4.1.4 · 占位待开发, 开启暂无实际动作"),
     "enable_pollin": ("好友采粉", "4.2 · 密友+好友逐页采集花粉, 无可采则回自己家园"),
+    "pollin_max": ("采粉上限", "每次运行最多成功采粉次数(密友+好友合计); 留空=无上限"),
     "claim_online": ("功能1 · 在线礼包", "抽奖耗尽次数 + 时间档位领取"),
     "claim_party": ("功能2 · 花灵派对", "进入派对并领取 6 个在线时长礼包"),
     "claim_hb": ("功能3 · 奇妙花宝", "家园→奇妙花宝→奇妙特权，领奇妙礼包每日/每周/每月三档"),
@@ -640,6 +642,15 @@ def run_all(root: Path, config_free: bool):
     set_and_check("claim_hb", True, True)
     set_and_check("enable_shine", True, True)
     set_and_check("enable_pollin", False, False)
+    st, _, d = req("POST", "/api/set_config", {"pollin_max": "3"})
+    check("pollin_max='3' → 200 落盘(text 键无回显)",
+          st == 200 and _read_config_json(root).get("pollin_max") == "3"
+          and "pollin_max" not in d, (st, _read_config_json(root).get("pollin_max")))
+    st, _, d = req("POST", "/api/set_config", {"pollin_max": ""})
+    check("pollin_max='' → 留空=无上限",
+          st == 200 and _read_config_json(root).get("pollin_max") == "", st)
+    st, _, d = req("POST", "/api/set_config", {"pollin_max": "abc"})
+    check("pollin_max='abc' → 400(须为空或正整数)", st == 400, (st, d))
     set_and_check("enable_like", True, True)
     set_and_check("log_click_pos", True, True)
     set_and_check("use_cache_pos", True, True)

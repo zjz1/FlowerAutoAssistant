@@ -20,6 +20,24 @@ import time
 IME_OK_REGION = [0.85, 0.88, 1.0, 1.0]
 # 奖励/结果弹窗的通用大区域（buy_seed / fairyland 实机标定）
 REWARD_REGION_WIDE = [0.20, 0.10, 0.85, 0.98]
+# 奖励弹窗标题（2026-12-03）: 全屏「恭喜获得」覆盖层点标题中心即可关闭。
+REWARD_TITLE_KW = "恭喜获得"
+
+
+def _title_first(keywords) -> list:
+    """关闭词归一化: 标题「恭喜获得」永远排第一（2026-12-03 实机）。
+
+    背景: 页脚「点击任意处关闭」位于半透明弹窗底部, 会与背景世界聊天行重叠,
+    OCR 合并成「世界甜栗：点击任意处关闭」, 命中位置/分数随聊天内容漂移;
+    标题字号大(实机框高约为正文/聊天的 2.5~3.5 倍)、位置稳且位于弹窗内部,
+    点它=点弹窗任意处, 不会像页脚那样贴近底栏、有穿透风险。
+    调用方即使把页脚写在前面, 这里也强制标题优先; 未提供标题时保持原顺序。
+    """
+    kws = [str(k) for k in keywords]
+    if REWARD_TITLE_KW in kws:
+        kws.remove(REWARD_TITLE_KW)
+        kws.insert(0, REWARD_TITLE_KW)
+    return kws
 
 
 def close_reward_popup(eng: UiPort, keywords, region_rel=REWARD_REGION_WIDE, tag: str = "UI",
@@ -27,14 +45,15 @@ def close_reward_popup(eng: UiPort, keywords, region_rel=REWARD_REGION_WIDE, tag
                        fine_fallback: bool = False) -> bool:
     """按给定关键词关闭奖励/结果弹窗（标题优先、页脚兜底）。
 
-    keywords 由调用方按弹窗形态提供：
-      - 收获奖励：「确定」「点击任意处关闭」（confirm=False, fine_fallback=True）
+    keywords 由调用方按弹窗形态提供（含「恭喜获得」时自动排到首位, 见 _title_first）：
+      - 收获奖励：「恭喜获得」「确定」「点击任意处关闭」（confirm=True, fine_fallback=True）
       - 花仙乐园：「恭喜获得」「点击任意处关闭」（confirm=True，点后复检）
       - 购买种子：「恭喜获得」「点击任意处关闭」「确定」
     confirm=True 时点完复检文案是否消失；失败再试下一个词。
     fallback_close=True 时全部词未命中则回退 close_dialog（既有行为）。
     fine_fallback=True 时粗 OCR 未命中再走小区域精识（保留收获奖励旧行为）。
     """
+    keywords = _title_first(keywords)
     for text in keywords:
         clicked = eng.click_text([text], region_rel=region_rel,
                                  min_score=0.3, no_fallback=True)

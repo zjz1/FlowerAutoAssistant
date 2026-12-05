@@ -26,11 +26,12 @@ public sealed record ProxyResult<T>(
 /// 端点契约全部对照 FlowerAutoAssistant/webui.py 的 Handler._route(478-655 行);
 /// 26 口径含 GET /api/tplt_init(webui.py:646-647, mock_contract.md #11)。
 /// HttpClient 静态共享(复用连接池, 每次新建会耗尽本地端口); base url 可配(实例字段, 单例 HttpClient 不绑 BaseAddress)。
-/// 所有请求统一 10s 超时(HttpClient.Timeout 兜底 + 每请求 CTS)。
+/// 普通请求每请求 10s CTS; 连接设备可指定 60s(后端 MAA 连接+首帧+adb 直读可能 &gt;10s);
+/// HttpClient.Timeout=60s 仅作全局兜底(不得小于任一请求 CTS)。
 /// </summary>
 public sealed class FaaProxy
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     /// <summary>统一 JSON 编解码选项: 属性名已用 [JsonPropertyName] 显式对应 snake_case, 这里不再做策略转换。</summary>
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -76,13 +77,14 @@ public sealed class FaaProxy
         }
     }
 
-    /// <summary>POST JSON 并反序列化为 T。任何异常转 Result。</summary>
-    private async Task<ProxyResult<T>> PostAsync<T>(string path, object payload, CancellationToken ct = default)
+    /// <summary>POST JSON 并反序列化为 T。任何异常转 Result。timeout 缺省 10s(连接设备可显式放宽)。</summary>
+    private async Task<ProxyResult<T>> PostAsync<T>(string path, object payload, CancellationToken ct = default,
+        TimeSpan? timeout = null)
     {
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(10));
             var json = JsonSerializer.Serialize(payload, payload.GetType(), JsonOpts);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             using var resp = await Http.PostAsync(BaseUrl + path, content, cts.Token);
@@ -103,8 +105,9 @@ public sealed class FaaProxy
     }
 
     /// <summary>POST 空体(服务端 _read_json 对 Content-Length=0 返回 {})</summary>
-    private async Task<ProxyResult<T>> PostEmptyAsync<T>(string path, CancellationToken ct = default)
-        => await PostAsync<T>(path, new Dictionary<string, object?>(), ct);
+    private async Task<ProxyResult<T>> PostEmptyAsync<T>(string path, CancellationToken ct = default,
+        TimeSpan? timeout = null)
+        => await PostAsync<T>(path, new Dictionary<string, object?>(), ct, timeout);
 
     /// <summary>GET 原始字节(log_download 是 text/plain 附件, 不走 JSON 反序列化)</summary>
     public async Task<ProxyResult<byte[]>> GetBytesAsync(string pathAndQuery, CancellationToken ct = default)
@@ -188,9 +191,13 @@ public sealed class FaaProxy
 
     // ==================== POST 15 端点 ====================
 
-    /// <summary>POST /api/connect —— 连接设备(webui.py _connect 829 行)。</summary>
+    /// <summary>POST /api/connect —— 连接设备(缺省 10s; 连接专用入口见重载)。</summary>
     public Task<ProxyResult<ConnectResult>> ConnectAsync(CancellationToken ct = default)
         => PostEmptyAsync<ConnectResult>("api/connect", ct);
+
+    /// <summary>POST /api/connect(可指定超时) —— 后端 connect 含 MAA 连接/首帧/adb 直读, 可能 &gt;10s。</summary>
+    public Task<ProxyResult<ConnectResult>> ConnectAsync(TimeSpan timeout, CancellationToken ct = default)
+        => PostEmptyAsync<ConnectResult>("api/connect", ct, timeout);
 
     /// <summary>POST /api/set_mode {mode} —— 测试/使用模式(webui.py 598-601 行)。</summary>
     public Task<ProxyResult<OkResult>> SetModeAsync(string mode, CancellationToken ct = default)
@@ -275,6 +282,7 @@ public sealed class FaaProxy
         "app_package", "app_activity",           // startup 自动打开小花仙(2026-11-22)
         "claim_online", "claim_party", "claim_hb", "claim_fairyland",  // claim ⚙(2026-11-17 花仙乐园)
         "enable_water", "enable_shine", "enable_mine", "enable_rabbit", "enable_pollin",  // social ⚙(948-959)
+        "pollin_max",                             // 好友采粉上限(2026-12-03; 留空=无上限)
         "plant_flower", "plant_flower_type", "plant_pollinate", "plant_harvest", "plant_buy_seed",  // plant ⚙(2026-11-16 四功能)
         "plant_seed_mode", "plant_seed_preset", "plant_count_mode", "plant_count",  // 种植增强(2026-11-20)
         "plant_buy_missing", "plant_auto_buy", "plant_rare_confirm",

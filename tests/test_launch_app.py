@@ -56,11 +56,28 @@ class LaunchAppTests(unittest.TestCase):
         self.assertEqual(fake.calls,
                          [("com.example.flower", ".Main", 5.0)])
 
-    def test_startup_flow_calls_launch_first(self):
+    def test_startup_flow_starts_with_stage_gate(self):
+        """2026-12-02: 首步改为 if_stage 分流; 冷启动分支用 restart_app 取代 launch_app。"""
         path = Path(__file__).resolve().parents[1] / "flows" / "flow_startup.json"
-        steps = json.loads(path.read_text(encoding="utf-8"))["steps"]
-        self.assertEqual(steps[1]["type"], "launch_app")
-        self.assertEqual(steps[1]["timeout"], 20)
+        flow = json.loads(path.read_text(encoding="utf-8"))
+        steps = flow["steps"]
+        gate = next(s for s in steps if isinstance(s, dict) and s.get("type") == "if_stage")
+        self.assertEqual(gate["stages"], ["in_game"])
+        # in_game 分支只归位, 不重启
+        self.assertEqual([s.get("type") for s in gate["then"]], ["ensure_home"])
+
+        def walk(seq):
+            for s in seq:
+                if not isinstance(s, dict):
+                    continue
+                yield s
+                for k in ("then", "else"):
+                    if isinstance(s.get(k), list):
+                        yield from walk(s[k])
+
+        all_steps = list(walk(steps))
+        self.assertTrue(any(s.get("type") == "restart_app" for s in all_steps))
+        self.assertFalse(any(s.get("type") == "launch_app" for s in all_steps))
 
 
 if __name__ == "__main__":

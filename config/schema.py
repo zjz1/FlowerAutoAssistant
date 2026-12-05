@@ -56,6 +56,12 @@ _CONFIG_KEYS: dict[str, dict] = {
         type="bool", log_line=2, log_label="好友采粉", log_fmt="sw",
         log_default=True, echo=True,
         meta=("好友采粉", "4.2 · 密友+好友逐页采集花粉, 无可采则回自己家园"), meta_default=True),
+    # 2026-12-03: 好友采粉上限(每次运行合计成功次数; 留空=无上限)。
+    # 故意不进 [config] 日志行 / set_config 回显键面, 只在 ⚙ 面板与运行日志体现(同 plant 键口径)。
+    "pollin_max": dict(
+        type="text",
+        meta=("采粉上限", "每次运行最多成功采粉次数(密友+好友合计); 留空=无上限"),
+        meta_default=""),
     "enable_like": dict(
         type="bool", log_line=2, log_label="社区点赞", log_fmt="sw",
         log_default=False, echo=True,
@@ -200,7 +206,8 @@ _MODULE_SETTINGS: dict[str, tuple[str, ...]] = {
     "plant": ("plant_flower", "plant_flower_type", "plant_seed_mode", "plant_seed_preset",
               "plant_count_mode", "plant_count", "plant_buy_missing", "plant_auto_buy",
               "plant_pollinate", "plant_harvest", "plant_buy_seed"),
-    "social": ("enable_water", "enable_shine", "enable_mine", "enable_rabbit", "enable_pollin"),
+    "social": ("enable_water", "enable_shine", "enable_mine", "enable_rabbit",
+               "enable_pollin", "pollin_max"),
     "daily": ("enable_like", "enable_hot_sale", "enable_baobao", "enable_baobao_buy"),
 }
 
@@ -225,7 +232,7 @@ NO_DEFAULT = _NO_DEFAULT
 
 # ---- 文件级键：存在 config.json / config.example，但不进 set_config 白名单 ----
 FILE_ONLY_KEYS: dict[str, dict] = {
-    "schema_version": dict(type="int", default=3, settable=False),
+    "schema_version": dict(type="int", default=4, settable=False),
     "baobao_buy_floor": dict(type="int", default=10000, settable=False),
     "baobao_buy_max": dict(type="int", default=1, settable=False),
     "guard_reuse": dict(type="bool", default=True, settable=False),
@@ -234,7 +241,7 @@ FILE_ONLY_KEYS: dict[str, dict] = {
 
 # 1.0 #13: 配置版本号。语义 = 程序向 config.json 写入新键/改默认值时 +1, 并在
 # `_MIGRATIONS` 中登记"从上一版升级做了什么"(当前仅补键, 无需逐键迁移函数)。
-CONFIG_SCHEMA_VERSION = 3
+CONFIG_SCHEMA_VERSION = 4
 
 ALL_KEYS: dict[str, dict] = {**CONFIG_KEYS, **FILE_ONLY_KEYS}
 SETTABLE_KEYS: tuple[str, ...] = tuple(CONFIG_KEYS)
@@ -243,7 +250,7 @@ SETTINGS_PAGE_KEYS: tuple[str, ...] = ("plant_rare_confirm",)
 
 # ---- 默认值：config.example.json 的权威值 ----
 DEFAULTS: dict[str, object] = {
-    "schema_version": 3,
+    "schema_version": 4,
     "enable_switch": False,
     "target_tail": "",
     "app_package": "",
@@ -254,6 +261,7 @@ DEFAULTS: dict[str, object] = {
     "claim_fairyland": True,
     "enable_shine": False,
     "enable_pollin": True,
+    "pollin_max": "",
     "enable_like": False,
     "enable_hot_sale": False,
     "enable_baobao": False,
@@ -293,7 +301,8 @@ DEFAULTS: dict[str, object] = {
 EXAMPLE_ORDER: tuple[str, ...] = (
     "enable_switch", "target_tail", "app_package", "app_activity",
     "claim_online", "claim_party", "enable_shine",
-    "enable_mine", "enable_rabbit", "enable_water", "enable_pollin", "enable_like",
+    "enable_mine", "enable_rabbit", "enable_water", "enable_pollin", "pollin_max",
+    "enable_like",
     "enable_hot_sale", "enable_baobao", "enable_baobao_buy", "plant_flower",
     "plant_flower_type", "plant_seed_mode", "plant_seed_preset", "plant_count_mode",
     "plant_count", "plant_buy_missing", "plant_auto_buy", "plant_rare_confirm",

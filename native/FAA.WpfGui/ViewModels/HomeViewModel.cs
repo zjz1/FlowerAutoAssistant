@@ -159,6 +159,24 @@ public partial class HomeViewModel : ObservableObject
         _main = main;
         PlantSettings = new PlantSettingsViewModel(main);
         Modules.CollectionChanged += OnModulesChanged;
+        ConnectButtonText = main.ConnectButtonText;   // 初始文案与状态机一致(缺省「连接设备」)
+        ConnectButtonTip = main.ConnectButtonTip;
+        // 连接按钮文案/可用性统一由 MainViewModel 状态机驱动(与设置页/调试页同源)
+        main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.ConnectButtonText))
+            {
+                ConnectButtonText = main.ConnectButtonText;
+            }
+            else if (e.PropertyName == nameof(MainViewModel.ConnectButtonTip))
+            {
+                ConnectButtonTip = main.ConnectButtonTip;
+            }
+            else if (e.PropertyName == nameof(MainViewModel.CanConnectDevice))
+            {
+                ConnectCommand.NotifyCanExecuteChanged();
+            }
+        };
     }
 
     /// <summary>种植模块聚合设置（2026-11-20：分组面板，仅 plant 模块显示）。</summary>
@@ -210,9 +228,12 @@ public partial class HomeViewModel : ObservableObject
     public string AdbPath => "D:\\Program Files\\Netease\\MuMu";
     public string ConnectAddr => "127.0.0.1:16384";
 
-    /// <summary>连接按钮文案(webui.html:493-497: 已连接→primary 文案)。</summary>
+    /// <summary>连接按钮文案/可用性由 MainViewModel 状态机驱动(连接设备/连接中…/重新连接)。</summary>
     [ObservableProperty]
-    private string _connectButtonText = "连接";
+    private string _connectButtonText = "连接设备";
+
+    [ObservableProperty]
+    private string _connectButtonTip = "连接模拟器（ADB 127.0.0.1:16384）";
 
     /// <summary>分辨率展示(状态徽章同源; webui.html:466-467)。</summary>
     [ObservableProperty]
@@ -273,7 +294,7 @@ public partial class HomeViewModel : ObservableObject
     /// <summary>每轮 /api/status 后调用: 刷新契约1 锁定态与开始按钮可用性 + 连接组展示。</summary>
     public void OnStatusUpdated(StatusSnapshot s)
     {
-        ConnectButtonText = s.Connected ? "已连接" : "连接";
+        // 连接按钮文案由 MainViewModel 状态机统一回写(ConnectButtonText 订阅), 此处只更新分辨率
         ResolutionText = s.Screen is { Length: 2 } ? $"{s.Screen[0]}×{s.Screen[1]}" : "待读取";
         RefreshRunningLock();
         StartCommand.NotifyCanExecuteChanged();
@@ -501,24 +522,18 @@ public partial class HomeViewModel : ObservableObject
         await _main.RefreshStatusNowAsync();
     }
 
-    // ---- 连接(webui.html:844-849 maa-connect) ----
+    // ---- 连接(webui.html:844-849 maa-connect; 统一走 MainViewModel 状态机) ----
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanConnectDevice))]
     private async Task ConnectAsync()
     {
-        var proxy = _main.Session.Proxy;
-        if (proxy is null)
-        {
-            StatusText = "服务未就绪";
-            return;
-        }
         StatusText = "正在连接设备…";
-        var r = await proxy.ConnectAsync();
-        StatusText = r.Success && r.Value?.Ok == true
-            ? "连接成功(ADB 已连上模拟器)"
-            : $"连接失败: {Trunc(r.Error)}";
-        await _main.RefreshStatusNowAsync();
+        var (_, msg) = await _main.ConnectDeviceAsync();
+        StatusText = msg;
     }
+
+    /// <summary>连接按钮可用性(与设置页/调试页同源: 服务在线 + 非连接中 + 运行中不重连)。</summary>
+    public bool CanConnectDevice => _main.CanConnectDevice;
 
     // ---- 杂项 ----
 

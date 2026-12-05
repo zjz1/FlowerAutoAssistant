@@ -6,6 +6,10 @@
 
 ### Added
 
+- 好友采粉上限（2026-12-03）：社交任务 ⚙ 新增「采粉上限」（`pollin_max`，文本，**留空=无上限**）。
+  按**密友+好友合计成功采粉次数**计，达到上限立即停止采粉（不翻页、不做底行补救），由现有
+  `ensure_home` 收尾后交回流程进入下一步；空/非法/0 一律按无上限处理。`set_config` 校验
+  「空或正整数」，config schema 升到 v4（旧配置自动补键）；WPF `SetConfigKeys` 同步 40 键。
 - 平台硬化 P1–P5（2026-11-23，协作批次 `zcode-20261122-1…5`）：
   - P1 契约快照：`transport/http/contracts.py`（纯 stdlib TypedDict，34 端点 = GET 17 + POST 17）与 `tests/test_api_contract_golden.py`（72 例逐端点字段名集合/类型断言）。
   - P2 日志/SSE 回归：`tests/test_log_service.py` 扩至 26 例（环形缓冲/游标/100MB 封顶/TeeOut 脱敏）；新增 `tests/test_sse_timing.py`（5 例：心跳、增量、缓冲替换不重放）。运行时无改动。
@@ -14,6 +18,7 @@
 - 启动模块新增 `launch_app` 首步（2026-11-22）：按 `app_package` / `app_activity` 用 MaaFw `post_start_app` 或 adb `monkey`/`am start` 直接打开小花仙，不依赖 OCR 点图标；包名为空保持旧行为（需手动开游戏），已在前台不重复启动。MuMu 首页即可启动后接管，后续更新/登录/切号/签到不变。
   - 配置：启动模块 ⚙ 新增「应用包名」「启动 Activity（可选）」；CLI 支持 `--app-package` / `--app-activity` 覆盖。
 - WPF 新增一级页面「小工具」（2026-11-22）：当前仅「购买种子」工具，UI 从种植模块 ⚙ 迁入；参数运行时选择、不写 config。
+  - 2026-12-02：小工具页新增「每周活动」占位卡（下拉框按玩法归类，按钮「开始（暂未开放）」禁用）；不接后端、不改 API 契约。
   - 新增 `POST /api/run_buy_seed`（seed/count/times/mode），复用 `buy_seed` 步骤与 `run_service` 运行互斥/日志；
   - 种植模块仍直接调用 `run_buy_seed`（缺种/auto 自动购买），不受小工具影响；
   - 删除 `flow_plant.json` 的 `plant_buy_seed` 空占位，WPF 种植 ⚙ 不再显示旧开关；旧配置键兼容保留。
@@ -58,6 +63,36 @@
 
 ### Fixed
 
+- 12-04 运行日志修复（2026-12-04）：
+  - **「菜单」字形漂移**：家园顶栏「菜单」在低分帧被 OCR 读成「莱单」(坐标不变 69,59)，导致 `花灵派对`/`闪耀变身` nav 链第一步 MISS、claim 与 idle 各报 2 项软失败。nav 链与 `fairyland` 入口候选统一为 `["菜单","莱单"]`，`scenes.json` 家园界面判据同步加入「莱单」。
+  - **花仙乐园入口首帧漏读**：点开菜单后 1.5s 时菜单仍在弹出动画，首帧只读到图鉴/精灵伙伴/玩法、漏掉首排「花仙乐园」，单次 `click_text` 直接判失败。改为先判菜单是否已开（避免重复点菜单收起），再对「花仙乐园」轮询 5s（精识）后点击；菜单弹出等待 1.5s→2.0s。
+  - 实机验证：`领取奖励` 模块整轮通过（花灵派对第 2 轮经「莱单」命中进入；花仙乐园 5/5 任务完成、关闭回园=True，无 `[失败]`）；新增 `tests/test_fairyland_entry.py`（5 例）；Python 单测 377→382。
+- 12-03 运行日志修复（2026-12-03）：
+  - **种植回读肥力误判**：新增聚焦区 `PLANT_FERT_REGION=[0.52,0.10,0.72,0.17]`，肥力 `a/b` 优先读该区（读不到再回退状态栏宽区）。实机宽区把「当前为晴天9℃-12℃（肥力值：118/118）」合并成长行并丢前导 1 → 读成 `18/118`，导致 60 株白色桃花已种下却报「阶段2失败」；聚焦区在同轮截图上稳定读出 `118/118`（种植前 `238/238` 同法验证）。
+  - **采粉例行负判定降噪**：`no_pollen_popup` 的「确定」探测传 `log_miss=False`。12-02 日志中该例行检查产生 22 次 `OCR未命中 ['确定']`，占异常行约 1/4；判定语义不变。
+  - **奖励弹窗标题优先**：页脚「点击任意处关闭」位于半透明弹窗底部，会与背景世界聊天行重叠成合并块（`世界甜栗：点击任意处关闭`），命中位置/分数随聊天内容漂移。`plant._close_reward_popup` 改为「恭喜获得」→「确定」→「点击任意处关闭」并 `confirm=True` 点后复检；`ui_ops.close_reward_popup` 增加标题前置归一化（含「恭喜获得」时强制排首位），未来调用方写反也不会回归。引擎 `reward_dialog` 与 fairyland/buy_seed 原本已是标题优先，未改。
+  - 新增 `tests/test_plant_fert_region.py`、`tests/test_pollin_popup_noise.py`，扩展 `tests/test_ui_ops.py`、`tests/test_plant_reward_region.py`；Python 单测 360→366。
+- 模块补齐与架构调整（2026-12-02）：
+  - **启动模块阶段分流**：新增 `if_stage` / `restart_app` 原语；按 `in_game / signin / update / enter_game / login / need_restart` 六阶段走对应分支。已在游戏内直接 `ensure_home`（视为已签到，不重跑登录与签到）；更新页/登录页不再空等 30s；前台不是小花仙（或界面认不出）时关掉重开再走登录链。目标包名取 `app_package`，为空时回退 `com.taomee.hua`。
+  - **挂机模块第一部分**：`flow_idle.json` 从空流程改为「判断是否需挂机 + 估算还需挂多久」。新增 `party_remain`：逐档判状态（黄钮「领取」=已解锁未领取 / 粉色对勾=已领取 / 灰钮=未解锁），已解锁档数=黄钮+已领取 → 按最高档阈值（1/5/15/30/60/90）倒推已在线分钟 → 剩余 = 90 − 已在线。需挂机则停在花灵派对界面（面板保持打开），已满则先关子面板+主面板再 `ensure_home`；子面板已开着时首步守卫跳过 `navigate`。面板未就绪/截图失败保守按 90 分钟处理，满档时二次复核。
+  - **灰色领取按钮判断**：新增 `if_enabled`（按钮左右侧条带 HSV 饱和度中位 ≥60 判可点，实机黄钮 S≈120）；花灵派对「领取」整段（点击 + 奖励弹窗检查）包进 `if_enabled`，灰钮时不再空点、也不再登记 required 失败。
+  - **派对时长礼包子面板关闭**：`data/close_buttons.json` 新增 `anchor_color` 条目（锚点「1分钟在线礼包」+ 右上角粉色✕，area_min=150），修复 `ensure_home` 认不出该面板导致归位放弃；`flow_idle` 已满分支补 `close_dialog + party_close.png` 关闭链。
+  - **收获爱心地**：确认弹窗日志补允许集合证据；爱心地块与普通花在授粉面板无差异，不做单独识别（维持既有判定顺序）。
+  - 新增 `tests/test_startup_stage.py`、`tests/test_idle_party.py`、`tests/test_claim_gray.py`、`tests/test_plant_harvest_heart.py`；Python 单测 325→350。
+- 日志驱动稳定性修复（2026-12-02，基于 11-29 / 12-01 运行日志）：
+  - 好友花园事件变体（无「菜单/一键种植」，以「一键施肥」为锚点）纳入「家园界面」场景，修复特殊花园误判 MISS 导致的漏采与 15s 超时。
+  - 好友家园图标连续点击被吞时，重扫当前页绿花标记并按最新坐标兜底重试一次（11-29 两个槽位因此失败）。
+  - 收获奖励弹窗改用宽搜索区 `REWARD_REGION_WIDE`，覆盖标题 y≈0.239 与页脚 y≈0.94，消除 2 次 OCR MISS 与 2 张故障存证；失败提示仍用原窄区。
+  - 「快捷操作」菜单首次点击等待 5s→8s，减少输入队列延迟导致的空等。
+  - `leave_garden` 画面变化但仍在花园时继续退出尝试，3 次仍失败直接交 `ensure_home`，不再固定等满 10s。
+  - 新增 `tests/test_pollin_collect_retry.py`、`tests/test_plant_reward_region.py`，扩展 `tests/test_pollin_ensure_home.py`；Python 单测 315→325。
+- 连接状态实时化与超时恢复（2026-11-29）：
+  - 顶栏徽章改为纯信息展示（在线文案「服务在线 (…)」），点击跳转「设置 → 连接」；恢复动作不再依赖用户猜入口。
+  - 设置页连接卡片拆为「服务状态 / 设备状态 / 连接操作」：状态圆点+文案随轮询/SSE 实时刷新；「服务状态」新增「重试」入口（立即 status + health 复核，区分“状态接口超时但服务在跑”与“服务不可达”）。
+  - `/api/status` 失败时不再保留过期「已连接」；SSE status 事件收到即回绿并清失败计数，修复“数据在更新但徽章仍显示超时”。
+  - 连接按钮按状态显示「连接设备 / 连接中… / 重新连接」：连接中防连点，流程运行中禁止重连，已连接时重连需二次确认。
+  - `POST /api/connect` 使用独立 60s 超时（后端 MAA 连接+首帧+adb 直读可能 >10s）；无 HTTP 响应时用 `/api/status` 复核 3 次（2s 间隔），避免误报“连接失败”。
+  - 主页/调试页连接按钮统一收敛到 `MainViewModel.ConnectDeviceAsync`，文案与可用性由同一状态机驱动。
 - 修复小工具/单流程运行时 `/api/status.current_module` 为空导致 WPF 顶栏显示「运行中: 未知」（2026-11-22）：`run_service` 记录当前运行名，状态接口在 `engine.current_module` 为空时以其兜底；结束后随 `running=false` 清空。
 
 - 静态审查修复（2026-11-20，30 项 findings）：

@@ -28,7 +28,43 @@ class _StepHandlersMixin:
         self.wait_text(kws, timeout=step.get("timeout", 30), interval=step.get("interval", 1.0),
                        need_refine=step.get("need_refine", True),
                        min_score=step.get("min_score", 0.5),
-                       region_rel=step.get("region_rel"))
+                       region_rel=step.get("region_rel"),
+                       exact=bool(step.get("exact", False)))
+
+    # 2026-12-02: 按钮底色(灰/亮)判据 —— 灰底不可领时整段跳过, 防空点与 required 误报。
+    def _step_if_enabled(self, step, kws, pad, indent):
+        ok = self.button_enabled(
+            step.get("text"), region_rel=step.get("region_rel"),
+            s_enabled_min=int(step.get("s_enabled_min", 60)))
+        branch = step.get("then") if ok else step.get("else")
+        if branch:
+            self.run_steps(branch, indent=indent + 1)
+
+    # 2026-12-02: 启动阶段判断 —— 只读判定当前处于启动链哪一步, 走 then/else。
+    def _step_if_stage(self, step, kws, pad, indent):
+        stage, evidence = self.detect_startup_stage()
+        want = [str(x) for x in (step.get("stages") or [])]
+        ok = (not want) or (stage in want)
+        print(f"{pad}[if_stage] 当前={stage} 期望={want or '任意'} -> {'TRUE' if ok else 'FALSE'}")
+        branch = step.get("then") if ok else step.get("else")
+        if branch:
+            self.run_steps(branch, indent=indent + 1)
+
+    # 2026-12-02: 关闭并重开游戏客户端(need_restart 阶段), 保证启动链干净。
+    def _step_restart_app(self, step, kws, pad, indent):
+        pkg = str(step.get("package") or "").strip()
+        act = str(step.get("activity") or "").strip()
+        timeout = float(step.get("timeout", 20))
+        ok = self.restart_app(pkg, act, timeout)
+        if not ok:
+            report_failure(self._module, "重启游戏客户端失败(继续由后续启动链兜底)")
+
+    # 2026-12-02: 挂机模块 —— 花灵派对逐档状态(黄钮/已领取/灰钮)估算剩余挂机分钟(简化版)。
+    def _step_party_remain(self, step, kws, pad, indent):
+        _, _, remain = self.eval_party_remain(step)
+        branch = step.get("then") if remain > 0 else step.get("else")
+        if branch:
+            self.run_steps(branch, indent=indent + 1)
 
     # E06: 原 run_step `elif s_type == "dump_frame"` 分支体原文(快照行 3582-3582)
     def _step_dump_frame(self, step, kws, pad, indent):

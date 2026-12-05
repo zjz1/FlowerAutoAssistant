@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using FAA.WpfGui.Services;
 using FAA.WpfGui.ViewModels;
 
@@ -44,6 +45,9 @@ public partial class MainWindow : Window
         _tray = new TrayIconService(_vm, RequestExit);
         _vm.TrayQuickStateChanged += (isRunning, canStart) => _tray?.UpdateQuickState(canStart, isRunning);
     }
+
+    /// <summary>顶栏连接徽章点击: 跳到「设置 → 连接」卡片(徽章仅信息展示, 恢复动作在连接卡片内)。</summary>
+    private void OnConnBadgeClick(object sender, MouseButtonEventArgs e) => _vm.OpenConnectionSettings();
 
     /// <summary>托盘「退出」入口: 与点 X 同一条契约2 路径 —— 先把窗口带回来再 Close()。</summary>
     public void RequestExit()

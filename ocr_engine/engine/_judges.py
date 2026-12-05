@@ -88,6 +88,192 @@ class _JudgeMixin:
                 n += 1
         return n
 
+    def button_enabled(self, text, region_rel=None, s_enabled_min: int = 60, img=None) -> bool:
+        """按钮底色判据(2026-12-02 实机校准): 按钮左右两侧底色饱和度。
+
+        2026-12-02 实机发现:
+          - 灰钮中央仍有彩色图标/白字, 24x24 patch 平均 S 会到 60, 不能判灰;
+          - 六档按钮的**奶白中心**也会被 S<=40 统计成大灰块, 灰度计数不可用。
+        实测「可领取」黄钮左右侧条带 S≈120, 灰钮应显著偏低。故取文字左右两侧
+        (x±40~85, y±8) 条带的中位 S, >= s_enabled_min 判可点; 低于则置灰。
+        定位失败/截图失败一律 False(按不可点处理, 防空点)。
+        """
+        import cv2
+        import numpy as np
+        img = img if img is not None else self.screenshot()
+        if img is None:
+            return False
+        pt = self.locate([text] if isinstance(text, str) else list(text),
+                         img=img, min_score=0.4, region_rel=region_rel)
+        if pt is None:
+            print(f"    [按钮] 「{text}」未定位到, 按不可点处理")
+            return False
+        x, y = int(pt.x), int(pt.y)
+        h, w = img.shape[:2]
+        strips = []
+        for x1, x2 in ((x - 85, x - 40), (x + 40, x + 85)):
+            x1, x2 = max(0, x1), min(w, x2)
+            y1, y2 = max(0, y - 8), min(h, y + 8)
+            if x2 > x1 and y2 > y1:
+                strips.append(img[y1:y2, x1:x2])
+        if not strips:
+            return False
+        try:
+            hsv = [cv2.cvtColor(s, cv2.COLOR_BGR2HSV) for s in strips]
+            s_vals = np.concatenate([h[:, :, 1].ravel() for h in hsv])
+            s_med = float(np.median(s_vals))
+        except Exception as e:  # noqa: BLE001
+            print(f"    [按钮] 「{text}」底色判据失败(按不可点): {e}")
+            return False
+        ok = s_med >= s_enabled_min
+        print(f"    [按钮] 「{text}」侧条带 S中位={s_med:.1f} (阈值{s_enabled_min}) "
+              f"-> {'可点' if ok else '置灰跳过'}")
+        return ok
+
+    def _party_slot_state(self, img, cx: float, cy: float) -> str:
+        """单档按钮状态: claimed=已领取对勾 / yellow=可领取黄钮 / gray=未解锁灰钮 / unknown。
+
+        2026-12-02 实机校准(1280x720, debug/party_after_claim.png):
+          - 黄钮「领取」: H≈19-20, S≈118, V≈246, 黄色像素占比≈0.88;
+          - 已领取: 粉色圆底 + 白色对勾, H≈162, S≈103-115, V≈172-224, 粉色占比≈0.67;
+          - 未解锁灰钮: 黄/粉占比都低(灰底, 中央白字/彩色图标不影响占比)。
+        采样框以按钮中心为基准 ±4.3%W × ±3.1%H(1280x720 下 110×44px), 只统计色相占比,
+        对文字/图标里的白像素不敏感。旧版「低饱和大灰块计数」已被实机证伪(六档全黄时误数 6 个)。
+        """
+        import cv2
+        import numpy as np
+        if img is None:
+            return "unknown"
+        h, w = img.shape[:2]
+        hw = max(6, int(0.043 * w))
+        hh = max(3, int(0.031 * h))
+        x1, x2 = max(0, int(cx) - hw), min(w, int(cx) + hw)
+        y1, y2 = max(0, int(cy) - hh), min(h, int(cy) + hh)
+        if x2 <= x1 or y2 <= y1:
+            return "unknown"
+        try:
+            hsv = cv2.cvtColor(img[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)
+        except Exception:  # noqa: BLE001
+            return "unknown"
+        pix = hsv.reshape(-1, 3)
+        if pix.size == 0:
+            return "unknown"
+        pink = float(np.mean((pix[:, 0] >= 140) & (pix[:, 1] >= 60) & (pix[:, 2] >= 120)))
+        yellow = float(np.mean((pix[:, 0] >= 5) & (pix[:, 0] <= 45) & (pix[:, 1] >= 80)))
+        if pink >= 0.25:
+            return "claimed"
+        if yellow >= 0.25:
+            return "yellow"
+        return "gray"
+
+    def _party_slot_states(self, img, tiers) -> "list[str] | None":
+        """定位六档在线礼包卡片并逐档判状态, 返回与 tiers 等长的状态列表。
+
+        定位依据: 每档标题「N分钟在线礼包」OCR 块(已领取档标题仍在, 按钮才变对勾)。
+        按钮中心 y = 标题中心 y + dy; dy 优先由同帧「领取」文字块与标题的配对标定,
+        配不到时按实测 720p 的 182px 折算(0.253*H)。标题数 == 档数时按显示顺序对齐
+        (行内 x 升序、行间 y 升序), 否则按标题里的分钟数匹配 tiers; 匹配不上的档按
+        unknown 处理(只多挂不少挂)。面板未就绪(标题 < 2)返回 None。
+        """
+        try:
+            blocks = self._ocr_frame(img, need_split=False)[0]
+        except Exception:  # noqa: BLE001
+            return None
+        h, w = img.shape[:2]
+        labels = []
+        for b in blocks:
+            text = re.sub(r"\s+", "", str(b.get("text", "")))
+            m = re.search(r"(\d{1,3})分钟在线礼包", text)
+            c = b.get("center")
+            if not m or not c:
+                continue
+            labels.append((int(m.group(1)), float(c[0]), float(c[1])))
+        if len(labels) < 2:
+            return None
+
+        ordered = sorted(labels, key=lambda it: (int(it[2] // max(1, int(0.12 * h))), it[1]))
+        if len(labels) == len(tiers):
+            slot_labels = ordered
+        else:
+            by_min = {}
+            for mins, x, y in labels:
+                by_min.setdefault(mins, (mins, x, y))
+            slot_labels = [by_min.get(t) for t in tiers]
+            if any(v is None for v in slot_labels):
+                return None
+
+        dys = []
+        for b in blocks:
+            if "领取" not in str(b.get("text", "")):
+                continue
+            c = b.get("center")
+            if not c:
+                continue
+            bx, by = float(c[0]), float(c[1])
+            for _, lx, ly in labels:
+                if abs(bx - lx) <= 0.06 * w and 0.08 * h <= (by - ly) <= 0.40 * h:
+                    dys.append(by - ly)
+                    break
+        dy = float(np.median(dys)) if dys else 0.253 * h
+
+        states = []
+        for item in slot_labels:
+            if item is None:
+                states.append("unknown")
+                continue
+            _, lx, ly = item
+            states.append(self._party_slot_state(img, lx, ly + dy))
+        return states
+
+    def eval_party_remain(self, step: dict, img=None) -> tuple[int, int, int]:
+        """花灵派对时长估算(2026-12-02 实机修正版): 逐档判状态 → 已解锁档 → 剩余分钟。
+
+        每档三种状态(见 _party_slot_state):
+          - 黄色「领取」= 已解锁未领取;
+          - 粉色圆底白色对勾 = 已领取(该档必然已解锁);
+          - 灰色「领取」= 未解锁。
+        已解锁档数 n = 黄钮档数 + 已领取档数(按档位而非按钮个数计), 取已解锁最高档阈值
+        online = tiers[n-1], remaining = max(0, target-online)。例: 已解锁 2 档 → 5 分钟 → 还差 85。
+
+        保守口径(宁多勿欠):
+          - 截图失败/面板未就绪 → (档数, 0, target), 绝不误判「已满」;
+          - 单档状态认不出按未解锁处理(只会多挂, 不会少挂);
+          - 已解锁满档时二次复核, 防单帧抖动误判「已满」。
+        返回 (locked_n, online_minutes, remaining_minutes); locked_n=-1 表示面板未就绪。
+        """
+        tiers = [int(x) for x in (step.get("tiers") or [1, 5, 15, 30, 60, 90])]
+        target = int(step.get("target_minutes", 90))
+        img = img if img is not None else self.screenshot()
+        if img is None:
+            print("    [挂机] 截图失败 -> 保守按需挂机 %d 分钟" % target)
+            return -1, 0, target
+        states = self._party_slot_states(img, tiers)
+        if states is None:
+            print(f"    [挂机] 面板未就绪(未定位到在线礼包标题) -> 保守按需挂机 {target} 分钟")
+            return -1, 0, target
+
+        def _unlocked(sts):
+            return sum(1 for s in sts if s in ("yellow", "claimed"))
+
+        unlocked = _unlocked(states)
+        if unlocked >= len(tiers):
+            time.sleep(1.5)
+            img2 = self.screenshot()
+            states2 = self._party_slot_states(img2, tiers) if img2 is not None else None
+            if states2 is not None:
+                states = states2
+                unlocked = _unlocked(states)
+
+        yellow_n = sum(1 for s in states if s == "yellow")
+        claimed_n = sum(1 for s in states if s == "claimed")
+        locked_n = len(tiers) - unlocked
+        online = tiers[unlocked - 1] if unlocked > 0 else 0
+        remain = max(0, target - online)
+        print(f"    [挂机] 六档状态: 黄钮 {yellow_n} / 已领取 {claimed_n} / 灰钮 {locked_n}"
+              f" -> 已解锁 {unlocked} 档(最高 {online} 分钟)")
+        print(f"    [挂机] 推定已在线 {online} 分钟, 距 {target} 分钟还差 {remain} 分钟")
+        return locked_n, online, remain
+
     def locate_anchor_offset(self, anchor_cfg: dict, img=None, min_score=0.4) -> "Point | None":
         """锚点 + 像素偏移定位: 适用于「固定尺寸界面」(如小花仙登录界面不随设备分辨率缩放),
         整体画面相对坐标(0~1)会失效, 但「界面内元素相对锚点的像素偏移」恒定不变。

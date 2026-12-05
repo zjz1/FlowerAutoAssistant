@@ -76,6 +76,20 @@ def _apply_config_key(eng: OCREngine, key: str, spec: dict, value) -> str | None
         else:
             eng.update_config(plant_flower_type=str(value))
         return None
+    if key == "pollin_max":
+        # 2026-12-03: 好友采粉上限 —— 空=无上限; 正整数=每轮最多成功采粉次数。
+        s = str(value if value is not None else "").strip()
+        if s == "":
+            eng.update_config(pollin_max="")
+            return None
+        try:
+            n = int(s)
+        except (TypeError, ValueError):
+            return "采粉上限须为空或正整数"
+        if n < 1:
+            return "采粉上限须为空或正整数"
+        eng.update_config(pollin_max=str(n))
+        return None
     if t == "bool":
         if not isinstance(value, bool):
             return f"{key} 仅接受 JSON 布尔值 true/false, 收到: {value!r}"

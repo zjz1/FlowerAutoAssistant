@@ -43,6 +43,24 @@ public partial class DebugViewModel : ObservableObject
             Interval = TimeSpan.FromMilliseconds(1500),   // webui autoTimer 1500ms 同频
         };
         _timer.Tick += async (_, _) => await PollScreenTickAsync();
+        ConnectButtonText = main.ConnectButtonText;   // 初始文案与状态机一致(缺省「连接设备」)
+        ConnectButtonTip = main.ConnectButtonTip;
+        // 连接按钮文案/可用性统一由 MainViewModel 状态机驱动(与主页/设置页同源)
+        main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.ConnectButtonText))
+            {
+                ConnectButtonText = main.ConnectButtonText;
+            }
+            else if (e.PropertyName == nameof(MainViewModel.ConnectButtonTip))
+            {
+                ConnectButtonTip = main.ConnectButtonTip;
+            }
+            else if (e.PropertyName == nameof(MainViewModel.CanConnectDevice))
+            {
+                ConnectCommand.NotifyCanExecuteChanged();
+            }
+        };
     }
 
     // ==================== 实时画面 ====================
@@ -147,9 +165,12 @@ public partial class DebugViewModel : ObservableObject
 
     // ==================== 连接(A4: 顶栏连接按钮) ====================
 
-    /// <summary>连接按钮文案: /api/status.connected 回显(webui.html:493-497 同源, 主页连接组同款)。</summary>
+    /// <summary>连接按钮文案: 由 MainViewModel 状态机驱动(连接设备/连接中…/重新连接)。</summary>
     [ObservableProperty]
-    private string _connectButtonText = "连接";
+    private string _connectButtonText = "连接设备";
+
+    [ObservableProperty]
+    private string _connectButtonTip = "连接模拟器（ADB 127.0.0.1:16384）";
 
     /// <summary>连接动作结果回显(按钮右侧); 常态连接态由按钮文案随状态轮询回显, 分辨率在底栏。</summary>
     [ObservableProperty]
@@ -159,22 +180,14 @@ public partial class DebugViewModel : ObservableObject
     /// 「连接」命令(A4): POST /api/connect 连接设备(ADB 连模拟器; webui.py _connect 829 行) ——
     /// 与主页/设置页的连接按钮同语义, 复用 FaaProxy.ConnectAsync。设备未连时 /api/screen 返回 503(未连接),
     /// 调试页无画面可取; 连接成功即强制取一帧 → 底栏 ScreenStatusText 回显分辨率(W×H · 更新时间),
-    /// 并 RefreshStatusNowAsync 让徽章/连接文案/模式全链回显(与 SettingsViewModel.ConnectAsync 同款收尾)。
+    /// 连接状态/徽章由 MainViewModel 状态机统一回写(与主页/设置页同源)。
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanConnectDevice))]
     private async Task ConnectAsync()
     {
-        var proxy = _main.Session.Proxy;
-        if (proxy is null)
-        {
-            ConnectStatusText = "服务未就绪";
-            return;
-        }
         ConnectStatusText = "正在连接设备…";
-        var r = await proxy.ConnectAsync();
-        var ok = r.Success && r.Value?.Ok == true;
-        ConnectStatusText = ok ? "已连接(ADB)" : $"连接失败: {Trunc(r.Error)}";
-        await _main.RefreshStatusNowAsync();
+        var (ok, msg) = await _main.ConnectDeviceAsync();
+        ConnectStatusText = msg;
         if (ok)
         {
             await PollScreenTickAsync(force: true);   // 连接后立即取一帧(不等 1.5s 轮询), 分辨率随帧回显
@@ -184,6 +197,9 @@ public partial class DebugViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>连接按钮可用性(与主页/设置页同源: 服务在线 + 非连接中 + 运行中不重连)。</summary>
+    public bool CanConnectDevice => _main.CanConnectDevice;
 
     // ==================== 页面可见性 ====================
 
@@ -476,11 +492,10 @@ public partial class DebugViewModel : ObservableObject
 
     // ==================== 状态回显 ====================
 
-    /// <summary>每轮 /api/status 后调用: 模式回显(webui mode-badge 同源 debug_click) + 连接按钮文案回显。</summary>
+    /// <summary>每轮 /api/status 后调用: 模式回显(webui mode-badge 同源 debug_click) + 连接按钮文案(由状态机驱动)。</summary>
     public void OnStatusUpdated(StatusSnapshot s)
     {
         IsTestMode = s.DebugClick;
-        ConnectButtonText = s.Connected ? "已连接" : "连接";   // 连接组文案随状态回显(webui.html:493-497)
     }
 
     /// <summary>导航进入调试页(首次进入即开轮询与帧推送)。</summary>
