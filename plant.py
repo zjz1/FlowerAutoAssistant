@@ -1520,7 +1520,7 @@ def _run_plant_harvest(eng: EnginePort, state) -> bool:
         allow_note = "/".join(sorted(pending)) or "无待授粉"
 
     # 收花
-    if not eng.click_text(["一键收花", "收花"], region_rel=HARVEST_BTN_REGION,
+    if not eng.click_text(["一键收花"], region_rel=HARVEST_BTN_REGION,
                           min_score=0.4, no_fallback=True):
         print("    [收获] 未找到「一键收花」")
         _save_shot(eng, "harvest_btn_missing")

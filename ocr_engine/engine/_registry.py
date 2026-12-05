@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 from .._constants import NAV_ENTRIES_PATH, NAV_SCENES_PATH
+from ..ui_texts import alias_variants
 
 class _RegistryMixin:
     # ---- 公共导航注册表 (flows/common/entries.json) ----
@@ -109,7 +110,10 @@ class _RegistryMixin:
                       if x1 <= b.get("center", [0, 0])[0] <= x2
                       and y1 <= b.get("center", [0, 0])[1] <= y2]
         texts = [b.get("text", "") for b in blocks]
-        return {kw for kw in kws if any(kw in t for t in texts)}
+        # 2026-12-05: 场景规则同样走公共别名表；命中集合仍保留原关键字，
+        # 保证 all/count 语义不被“别名展开成多个要求”破坏。
+        return {kw for kw in kws
+                if any(v in t for v in alias_variants(kw) for t in texts)}
 
     def _eval_rule(self, cond, blocks) -> bool:
         """递归求值条件树。叶子节点带 region_rel 时按截图宽高换算为绝对像素区域。"""

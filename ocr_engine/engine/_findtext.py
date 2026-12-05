@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .._constants import SPLIT_CACHE_MAX
 from .._geometry import Point
+from ..ui_texts import expand_texts
 from ocr_ui import ocr_find
 
 class _FindTextMixin:
@@ -103,6 +104,8 @@ class _FindTextMixin:
         img = img if img is not None else self.screenshot()
         if img is None:
             return []
+        # 2026-12-05: 公共别名表展开（只对注册文案生效, 未注册原样保留）。
+        keywords = expand_texts(keywords)
         # O3: 先不拆分; 后面只对命中的合并块按需精识
         blocks, sub_blocks, used_region = self._ocr_candidates(img, region_rel, need_refine=False)
         hits = []

@@ -8,6 +8,7 @@
   2. 步骤类型白名单 : 递归比对 flow 里所有 "type"，是否都在引擎 run_step 支持的类型集合内
                       （E02 起优先 import 引擎显式导出的 ocr_engine.STEP_TYPES; 旧源文本
                        正则提取降级为 import 失败时的兜底，不再依赖分派写法细节）
+  2b. 文案别名表    : data/ui_texts.json 结构/source/别名唯一；flows 不得重复写已收敛别名(莱单)
   3. 语法校验       : 代码区全部 .py 做语法校验（内置 compile，不落 .pyc）
   4. 文档同步提醒   : 提示同步 PROGRESS.md / docs/FLOWS.md，并给出各 flow 与 FLOWS.md 的对应关系
   5. 协作开发区预检 : <工作区根>/_collab/inbox/** 的 JSON 可解析（硬判）
@@ -384,6 +385,47 @@ def check_flow_struct(errors: list[str], verbose: bool) -> None:
     _log(f"  flow 结构: 已校验 {checked} 个 JSON")
     if verbose:
         _log("    规则: name/steps 必填; modules 引用存在; region_rel 2|4 元 0~1; text 非空列表")
+
+
+def check_ui_texts(errors: list[str], verbose: bool) -> None:
+    """4) 公共文案别名表（2026-12-05）：结构/source/别名唯一 + flows 不重复写别名。"""
+    path = ROOT / "data" / "ui_texts.json"
+    if not path.exists():
+        errors.append("data/ui_texts.json 不存在")
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"data/ui_texts.json 解析失败: {e}")
+        return
+    gs = data.get("groups") or []
+    if not gs:
+        errors.append("data/ui_texts.json 无 groups")
+    seen: dict[str, str] = {}
+    for g in gs:
+        key = g.get("key") or "?"
+        if not g.get("source"):
+            errors.append(f"ui_texts: 组 {key} 缺少 source")
+        aliases = g.get("aliases") or []
+        if not aliases:
+            errors.append(f"ui_texts: 组 {key} 无 aliases")
+        for a in aliases:
+            if a in seen:
+                errors.append(f"ui_texts: 别名 {a} 重复({seen[a]} / {key})")
+            seen[a] = key
+    dup = []
+    for p in sorted((ROOT / "flows").rglob("*.json")):
+        try:
+            text = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if '"莱单"' in text:
+            dup.append(str(p.relative_to(ROOT)))
+    if dup:
+        errors.append("flows 内重复写别名「莱单」(应由 data/ui_texts.json 统一展开): "
+                      + ", ".join(dup))
+    _log(f"  文案别名表: {len(gs)} 组 / {len(seen)} 个别名"
+         + (" (flows 无重复)" if not dup else ""))
 
 
 def check_syntax(errors: list[str], verbose: bool) -> None:
@@ -930,6 +972,7 @@ def main(argv: list[str] | None = None) -> int:
     check_json(errors, args.verbose)
     check_step_types(errors, args.verbose)
     check_flow_struct(errors, args.verbose)
+    check_ui_texts(errors, args.verbose)
     check_syntax(errors, args.verbose)
     check_collab(errors, args.verbose)
     check_webui_contract(errors, warns, args.verbose, strict=args.strict_webui)

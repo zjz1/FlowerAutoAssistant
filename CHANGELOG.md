@@ -129,6 +129,11 @@
 
 ### Changed
 
+- 公共文案别名表（2026-12-05）：新增 `data/ui_texts.json`，把散落在 entries/scenes/fairyland/plant/flow
+  里的同义文案收敛为 5 组（菜单、一键收花、获取骰子、光偶像、参与派对时长）。引擎 `find_text` 与场景
+  `_kw_hits` 按“精确等于任一别名 -> 整组候选”展开，未注册文案原样保留；不做模糊匹配。`check_project`
+  新增别名表结构/source/唯一性检查，并禁止 flows 重复写「莱单」。`确定/确认` 故意不入表（调用点已显式
+  并列，全局展开会增加误命中风险）。单测 382→387。
 - 撤销「国家花园」独立场景（2026-11-22 用户澄清）：国家花园只是普通户外界面，不需要单独判断；删除场景条目与「家园界面」的 `absent 国家花园` 条件。归位改由 `ensure_home` 的底栏「家园」按钮通用兜底。
 - 发行版 UI 策略：WPF 主推；WebUI 备用/调试；pywebview 壳移出发行依赖（`requirements-dev.txt`）。
 - 首次运行自动从 `config.example.json` 生成 `data/config.json`。

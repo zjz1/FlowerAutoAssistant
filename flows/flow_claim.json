@@ -260,8 +260,7 @@
                 {
                     "type": "if_text",
                     "text": [
-                        "参与派对时长：0",
-                        "参与派对时长:0"
+                        "参与派对时长：0"
                     ],
                     "min_score": 0.4,
                     "need_refine": false,

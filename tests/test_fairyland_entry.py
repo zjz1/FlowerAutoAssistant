@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import fairyland
+from ocr_engine.ui_texts import expand_texts
 from tests.fake_engine import point
 
 
@@ -59,7 +60,8 @@ class FairylandEntryTests(unittest.TestCase):
         self.assertTrue(self._run(eng))
         menu_clicks = [c for c in eng.calls if c[0] == "click_text" and "菜单" in c[1]]
         self.assertEqual(len(menu_clicks), 1)
-        self.assertIn("莱单", menu_clicks[0][1])
+        self.assertEqual(menu_clicks[0][1], ("菜单",))     # 规范文案，别名由公共表展开
+        self.assertIn("莱单", expand_texts(["菜单"]))
         fairy_clicks = [c for c in eng.calls if c[0] == "click_text" and "花仙乐园" in c[1]]
         self.assertEqual(len(fairy_clicks), 1)
 
@@ -95,12 +97,14 @@ class MenuAliasFlowTests(unittest.TestCase):
                         if "菜单" in (s.get("text") or []))
         self.assertTrue(hits)
         for s in hits:
-            self.assertIn("莱单", s["text"])
+            self.assertEqual(s["text"], ["菜单"])          # JSON 只写规范文案
+        self.assertIn("莱单", expand_texts(["菜单"]))       # 别名由公共表统一展开
 
-    def test_scene_home_rule_includes_alias(self):
+    def test_scene_home_rule_has_no_duplicate_alias(self):
         p = Path(__file__).resolve().parents[1] / "flows" / "common" / "scenes.json"
         text = p.read_text(encoding="utf-8")
-        self.assertIn('"莱单"', text)
+        self.assertNotIn('"莱单"', text)                    # 场景规则不再重复写别名
+        self.assertIn("莱单", expand_texts(["菜单"]))
 
 
 if __name__ == "__main__":

@@ -26,9 +26,9 @@ from buy_seed import buy_seed_in_shop
 # ---- 区域（相对坐标，实机标定 2026-11-17） ----
 MENU_REGION = [0.0, 0.0, 0.25, 0.16]            # 左上角「菜单」
 FAIRYLAND_ENTRY_REGION = [0.0, 0.0, 0.35, 0.70]  # 菜单内「花仙乐园」
-# 2026-12-04 实机: 「菜单」在低分帧会被 OCR 读成「莱单」(字形漂移, 坐标不变);
-# 列入同一按钮的候选文案, 避免 nav 链第一步直接 MISS。
-MENU_TEXTS = ["菜单", "莱单"]
+# 2026-12-05: 「菜单」的 OCR 字形漂移(菜单/莱单)统一由 data/ui_texts.json 别名表吸收，
+# 调用点只写规范文案。
+MENU_TEXTS = ["菜单"]
 FAIRYLAND_TEXTS = ["花仙乐园"]
 TAB_REGION = [0.10, 0.04, 0.45, 0.18]           # 在线领取/每日任务 标签
 REWARD_REGION = REWARD_REGION_WIDE               # 奖励弹窗（通用大区域）
@@ -119,7 +119,7 @@ def _open_fairyland(eng: EnginePort) -> bool:
     if "累计在线时间" not in joined and "每日任务" not in joined:
         if "GO" in joined or "宝藏扭蛋" in joined or "花仙乐园" in joined:
             # 主界面左侧「获取骰子」按钮(OCR 可能分两行: 获取 / 骰子)
-            if not eng.click_text(["获取骰子", "获取"], region_rel=[0.0, 0.10, 0.18, 0.26],
+            if not eng.click_text(["获取骰子"], region_rel=[0.0, 0.10, 0.18, 0.26],
                                   min_score=0.3, no_fallback=True):
                 print("    [乐园] 主界面未找到「获取骰子」")
                 return False
@@ -272,7 +272,7 @@ def _return_to_daily(eng: EnginePort) -> bool:
     if "累计在线时间" in joined or "每日任务" in joined:
         return _click_tab(eng, "每日任务")
     if "GO" in joined or "宝藏扭蛋" in joined or "获取" in joined:
-        if eng.click_text(["获取骰子", "获取"], region_rel=[0.0, 0.10, 0.18, 0.26],
+        if eng.click_text(["获取骰子"], region_rel=[0.0, 0.10, 0.18, 0.26],
                           min_score=0.3, no_fallback=True):
             time.sleep(1.5)
             return _click_tab(eng, "每日任务")

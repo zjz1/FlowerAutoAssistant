@@ -29,9 +29,9 @@
       "mark_text": ["闪耀变身"],
       "max_rounds": 3,
       "nav": [
-        { "type": "if_text", "text": ["菜单", "莱单"], "min_score": 0.4,
+        { "type": "if_text", "text": ["菜单"], "min_score": 0.4,
           "then": [
-            { "type": "click_text", "text": ["菜单", "莱单"], "min_score": 0.4, "delay": 1.5 },
+            { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
             { "type": "sleep", "seconds": 1.0 },
             { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
               "then": [
@@ -43,7 +43,7 @@
               "then": [
                 { "type": "click_text", "text": ["家园"], "min_score": 0.4, "delay": 1.5 },
                 { "type": "sleep", "seconds": 1.0 },
-                { "type": "click_text", "text": ["菜单", "莱单"], "min_score": 0.4, "delay": 1.5 },
+                { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
                 { "type": "sleep", "seconds": 1.0 },
                 { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
                   "then": [
@@ -58,9 +58,9 @@
       "mark_text": ["花灵派对"],
       "max_rounds": 3,
       "nav": [
-        { "type": "if_text", "text": ["菜单", "莱单"], "min_score": 0.4,
+        { "type": "if_text", "text": ["菜单"], "min_score": 0.4,
           "then": [
-            { "type": "click_text", "text": ["菜单", "莱单"], "min_score": 0.4, "delay": 1.5 },
+            { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
             { "type": "sleep", "seconds": 1.0 },
             { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
               "then": [
@@ -72,7 +72,7 @@
               "then": [
                 { "type": "click_text", "text": ["家园"], "min_score": 0.4, "delay": 1.5 },
                 { "type": "sleep", "seconds": 1.0 },
-                { "type": "click_text", "text": ["菜单", "莱单"], "min_score": 0.4, "delay": 1.5 },
+                { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
                 { "type": "sleep", "seconds": 1.0 },
                 { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
                   "then": [
