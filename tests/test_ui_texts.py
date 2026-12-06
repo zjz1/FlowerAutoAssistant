@@ -48,6 +48,7 @@ class EngineHookTests(unittest.TestCase):
 
             def __init__(self):
                 self._ocr_stat = defaultdict(int)
+                self._frame_sig = None
                 self._miss_sig = None
                 self._miss_count = 0
 

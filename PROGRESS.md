@@ -5447,3 +5447,15 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
     ④ 菜单优先回归：`navigate 花灵派对` 走菜单(70,59)→(443,429)→到达校验(69,306)；
        `navigate 闪耀变身` 走菜单(70,59)→(338,336)→scene=体力界面；均未走 more 路径，收尾回园。
 
+---
+
+## 2026-12-07 · CI 修复：`data/ui_texts.json` 入仓
+
+- **根因**：P1 新增的 `data/ui_texts.json` 被 `.gitignore` 的 `data/*` 排除，未进仓库；本地有文件所以测试全绿，
+  CI 干净检出后别名表为空。CI 日志：`✗ 校验未通过：2 个问题`（`data/ui_texts.json 不存在` +
+  `[tests] unittest 失败`），单测 `FAILED (failures=7, errors=1)`；`_Fake` 缺 `_frame_sig` 是别名 MISS
+  后的连带路径。
+- **修复**：`.gitignore` 增加 `!data/ui_texts.json`（与 close_buttons/blockers/plant_presets 同口径）；
+  文件入仓；`tests/test_ui_texts.py` 的 `_Fake` 补 `_frame_sig=None`。
+- **验证**：本地 `check_project.py --with-tests` 全绿（19/19 JSON、5 组别名、137/137 语法、402 测试）；
+  推送后观察 main / release/prep 两条 CI。
