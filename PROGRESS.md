@@ -5457,3 +5457,16 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
   用户确认后再以独立提交合并稳定部分；WebUI 冻结、ADB 保持默认后端。
 - 当前状态：**P0 未开始**，等待微端 exe/启动方式/窗口信息，以及前台占用、无害点击、DPI 测试确认。
 
+---
+
+## 2026-12-07 · CI 修复：`data/ui_texts.json` 入仓
+
+- **根因**：P1 新增的 `data/ui_texts.json` 被 `.gitignore` 的 `data/*` 排除，未进仓库；本地有文件所以测试全绿，
+  CI 干净检出后别名表为空。CI 日志：`✗ 校验未通过：2 个问题`（`data/ui_texts.json 不存在` +
+  `[tests] unittest 失败`），单测 `FAILED (failures=7, errors=1)`；`_Fake` 缺 `_frame_sig` 是别名 MISS
+  后的连带路径。
+- **修复**：`.gitignore` 增加 `!data/ui_texts.json`（与 close_buttons/blockers/plant_presets 同口径）；
+  文件入仓；`tests/test_ui_texts.py` 的 `_Fake` 补 `_frame_sig=None`。
+- **验证**：本地 `check_project.py --with-tests` 全绿（19/19 JSON、5 组别名、137/137 语法、402 测试）；
+  推送后观察 main / release/prep 两条 CI。
+

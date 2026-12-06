@@ -42,6 +42,9 @@ data/*
 !data/blockers.json
 # plant_presets.json = 种植种子数据库(花名/颜色/稀有/肥力消耗), 引擎与 UI 共用 → 入仓。
 !data/plant_presets.json
+# ui_texts.json = 公共文案别名表(唯一事实源, 2026-12-05 P1), 引擎/场景/闸门运行必需;
+# 缺失会让别名展开退化为空表 → 入仓。
+!data/ui_texts.json
 
 # ---------- 开发区：未并入主项目的开发代码 / 工具 / 脚本 ----------
 dev_tools/
