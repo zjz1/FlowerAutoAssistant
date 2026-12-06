@@ -455,6 +455,9 @@ class _FlowExecMixin:
         mfb = entry.get("mark_fallback_rel")
         scene = entry.get("scene")
         nav = entry.get("nav", [])
+        paths = entry.get("paths") or []
+        verify_text = entry.get("verify_text") or []
+        verify_region = entry.get("verify_region_rel")
         rounds = step.get("max_rounds", entry.get("max_rounds", 3))
         # 每轮 do: 顶层先探测目标文字; 命中则点击(mark)即成功, 否则走上 fail.else? 见下
         # 注意: target 本身可能出现在任意深度(顶层/菜单后/家园后)。nav 已含内层 mark 点击,
@@ -466,16 +469,41 @@ class _FlowExecMixin:
                 "delay": 1.5, "fallback_rel": mfb
             }]
         }]
-        do.extend(nav)
+        # 2026-12-05 P2: 有 paths 时按“前置条件 -> 分支步骤 -> marked 命中 -> 到达校验”执行;
+        # 无 paths 的 target(家族活动)保持原 do=顶层探测+nav 的等价行为。
+        legacy_do = do + nav if not paths else do
         for i in range(rounds):
             print(f"{pad}[navigate] 《{target}》 第 {i+1}/{rounds} 轮")
             self._rr_hit = False
-            self.run_steps(do, indent=indent + 1)
-            if self._rr_hit:
+            self.run_steps(legacy_do, indent=indent + 1)
+            if self._rr_hit and self._verify_entry(verify_text, verify_region, indent=indent + 2):
                 if scene:
                     self._scene = scene
                 print(f"{pad}[navigate] 《{target}》 第 {i+1} 轮命中进入, scene={self._scene}")
                 return True
+            if paths:
+                hit = False
+                for path in paths:
+                    pid = path.get("id") or "?"
+                    when = path.get("when") or []
+                    if when and self.locate(when, min_score=0.4,
+                                            log_miss=False) is None:
+                        print(f"{pad}  [path:{pid}] 前置 {when} 不在屏, 跳过")
+                        continue
+                    self._rr_hit = False
+                    self.run_steps(path.get("steps") or [], indent=indent + 1)
+                    if not self._rr_hit:
+                        print(f"{pad}  [path:{pid}] 未命中目标")
+                        continue
+                    if self._verify_entry(verify_text, verify_region, indent=indent + 2):
+                        hit = True
+                        break
+                    print(f"{pad}  [path:{pid}] 已点击目标但到达校验未通过, 试下一条")
+                if hit:
+                    if scene:
+                        self._scene = scene
+                    print(f"{pad}[navigate] 《{target}》 第 {i+1} 轮命中进入, scene={self._scene}")
+                    return True
             # 末轮措辞如实(同 retry_loop, 2026-10-03): 脱困动作保留, 仅措辞区分有无下一轮。
             if i + 1 < rounds:
                 print(f"{pad}[navigate] 《{target}》 第 {i+1} 轮未命中, 脱困重试")
@@ -489,4 +517,28 @@ class _FlowExecMixin:
             time.sleep(step.get("delay", 1.0))
         print(f"{pad}[navigate] 《{target}》 {rounds} 轮未命中, 放弃")
         report_failure(self._module, f"navigate 进入《{target}》{rounds} 轮未命中, 放弃")
+        return False
+
+    def _verify_entry(self, verify_text, region_rel=None, timeout=5.0,
+                      interval=0.5, indent=1) -> bool:
+        """入口到达校验（2026-12-05 P2）：verify_text 为 OR，轮询 timeout 秒。
+
+        依据：花灵派对 navigate 命中后可能仍在加载/过场（全屏 2 块），
+        flow_claim/flow_idle 已用 wait_text(["时长礼包","每日任务"], 5s) 作载入守卫；
+        这里把同一判据前移到入口层，避免“点了按钮=进入成功”的假命中。
+        region_rel 复用左侧导航带，排除子面板标题「派对时长礼包」等子串干扰。
+        """
+        if not verify_text:
+            return True
+        pad = "  " * indent
+        waited = 0.0
+        while waited < timeout:
+            pt = self.locate(verify_text, min_score=0.4, region_rel=region_rel,
+                             log_miss=False)
+            if pt is not None:
+                print(f"{pad}[到达校验] {verify_text} -> {pt.x},{pt.y}")
+                return True
+            time.sleep(interval)
+            waited += interval
+        print(f"{pad}[到达校验] {verify_text} 超时({timeout}s)")
         return False

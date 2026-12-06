@@ -28,6 +28,26 @@
       "scene": "体力界面",
       "mark_text": ["闪耀变身"],
       "max_rounds": 3,
+      "paths": [
+        { "id": "menu", "when": ["菜单"], "steps": [
+          { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
+            "then": [
+              { "type": "click_text", "text": ["闪耀变身"], "min_score": 0.4, "mark": true, "delay": 1.5 }
+            ] }
+        ] },
+        { "id": "home", "when": ["家园"], "steps": [
+          { "type": "click_text", "text": ["家园"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
+            "then": [
+              { "type": "click_text", "text": ["闪耀变身"], "min_score": 0.4, "mark": true, "delay": 1.5 }
+            ] }
+        ] }
+      ],
       "nav": [
         { "type": "if_text", "text": ["菜单"], "min_score": 0.4,
           "then": [
@@ -57,6 +77,28 @@
       "scene": "花灵派对界面",
       "mark_text": ["花灵派对"],
       "max_rounds": 3,
+      "verify_text": ["时长礼包", "每日任务"],
+      "verify_region_rel": [0.0, 0.36, 0.16, 0.6],
+      "paths": [
+        { "id": "menu", "when": ["菜单"], "steps": [
+          { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
+            "then": [
+              { "type": "click_text", "text": ["花灵派对"], "min_score": 0.4, "mark": true, "delay": 1.5 }
+            ] }
+        ] },
+        { "id": "home", "when": ["家园"], "steps": [
+          { "type": "click_text", "text": ["家园"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "click_text", "text": ["菜单"], "min_score": 0.4, "delay": 1.5 },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
+            "then": [
+              { "type": "click_text", "text": ["花灵派对"], "min_score": 0.4, "mark": true, "delay": 1.5 }
+            ] }
+        ] }
+      ],
       "nav": [
         { "type": "if_text", "text": ["菜单"], "min_score": 0.4,
           "then": [

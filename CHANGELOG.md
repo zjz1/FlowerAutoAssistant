@@ -129,6 +129,10 @@
 
 ### Changed
 
+- 入口多路径 paths（2026-12-05 P2）：花灵派对/闪耀变身的 `entries.json` 增加 `menu`/`home` 两条路径
+  （逐条搬运原 `nav` 分支，不新增路径）；`run_navigate` 支持 `when` 过滤、路径内重试、marked 命中后的
+  `verify_text` 到达校验（花灵派对复用「时长礼包/每日任务」左导航带判据，OR/5s）。无 `paths` 的
+  家族活动保持原行为。单测 387→392；实机验证待模拟器空闲。
 - 公共文案别名表（2026-12-05）：新增 `data/ui_texts.json`，把散落在 entries/scenes/fairyland/plant/flow
   里的同义文案收敛为 5 组（菜单、一键收花、获取骰子、光偶像、参与派对时长）。引擎 `find_text` 与场景
   `_kw_hits` 按“精确等于任一别名 -> 整组候选”展开，未注册文案原样保留；不做模糊匹配。`check_project`
