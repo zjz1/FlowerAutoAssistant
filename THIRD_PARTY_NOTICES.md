@@ -6,7 +6,7 @@ FAA 的源代码采用 MIT 许可证（见 `LICENSE`）。发行包包含或依�
 
 | 组件 | 版本 | 许可证 | 用途 | 来源 |
 |---|---|---|---|---|
-| maafw（MaaFramework Python binding） | 5.12.3 | **LGPL-3.0** | 设备控制 / 截图 / 输入 | https://github.com/MaaXYZ/MaaFramework |
+| maafw（MaaFramework Python binding） | >=5.12.3,<6 | **LGPL-3.0** | 设备控制 / 截图 / 输入 | https://github.com/MaaXYZ/MaaFramework |
 | rapidocr_onnxruntime | >=1.2.3,<2 | Apache-2.0 | OCR 文字识别 | https://github.com/RapidAI/RapidOCR |
 | opencv-python | >=4.10.0 | Apache-2.0 | 图像处理 | https://github.com/opencv/opencv-python |
 | Pillow | >=10.0.0 | MIT-CMU | 图像读写 | https://python-pillow.org |

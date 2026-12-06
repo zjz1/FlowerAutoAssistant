@@ -1,4 +1,4 @@
-maafw>=1.4.0
+maafw>=5.12.3,<6
 opencv-python>=4.10.0
 Pillow>=10.0.0
 rapidocr_onnxruntime>=1.2.3,<2
