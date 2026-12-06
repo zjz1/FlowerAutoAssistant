@@ -15,7 +15,7 @@ from .._geometry import Point
 class _GuardMixin:
     def click_text(self, keywords, img=None, fallback_rel=None, min_score=0.5, exact=False,
                    region_rel=None, exclude=None, no_fallback=False,
-                   verify: bool = False) -> bool:
+                   verify: bool = False, offset_rel=None) -> bool:
         """OCR 定位关键字并点击。命中返回 True。
 
         1.0 #10: `verify=True`（步骤里写 `"verify": true`）时，点击前抓一帧、点击返回后
@@ -38,6 +38,9 @@ class _GuardMixin:
         其余情况方案②复核: OCR 命中点与该按钮(按当前场景)历史均值偏差 > BIAS_MAX_PX 时判为可疑,
         触发局部放大重识别(_refine_hit)校准; 无更优子块时, 偏差未超 BIAS_HARD_PX 则沿用原命中并记录日志,
         超过 BIAS_HARD_PX 则判为误命中并**弃用**(不点击/不写知识库), 交由回退链(均值/缓存)处理。
+        offset_rel(2026-12-06): OCR/守卫命中后按屏宽高比例偏移再点击(None=不偏移)。用于
+        「文字标题在卡片顶部、实际热区在卡片插图」等锚点偏移场景(更多活动卡片实机验证);
+        只作用于 OCR/守卫命中, 锚点/颜色/缓存回退路径保持原坐标, 默认 None 零行为变化。
         """
         kw0 = keywords[0] if isinstance(keywords, list) else keywords
         # 1.0 #10: 点后校验的"点击前帧"（仅 verify=True 时才多截一帧）
@@ -56,9 +59,10 @@ class _GuardMixin:
             mt = getattr(self, "_last_match_text", None)
             tag = f" 命中块文字'{mt}'" if mt and mt != kw0 else ""
             print(f"[OCR命中] {keywords} -> {guard_pt.x},{guard_pt.y}{tag} (复用上一步守卫定位, 免重扫)")
-            self.click_abs(guard_pt.x, guard_pt.y)
-            self._log_click(kw0, keywords, guard_pt, "ocr", category=self._step_category)
-            return self._finish_click(verify, before, keywords, guard_pt)
+            click_pt = self._apply_click_offset(guard_pt, offset_rel)
+            self.click_abs(click_pt.x, click_pt.y)
+            self._log_click(kw0, keywords, click_pt, "ocr", category=self._step_category)
+            return self._finish_click(verify, before, keywords, click_pt)
         pt = self.locate(keywords, img=img, min_score=min_score, exact=exact,
                          region_rel=region_rel, exclude=exclude)
         dropped_by_review = False   # 是否被复核判为误命中而弃用(用于日志如实描述, 不能与"未OCR到"混淆)
@@ -94,6 +98,7 @@ class _GuardMixin:
             # 不报出来就会被误读成"识别到了领取按钮"。
             tag = f" 命中块文字'{mt}'" if mt and mt != kw0 else ""
             print(f"[OCR命中] {keywords} -> {pt.x},{pt.y}{tag}")
+            pt = self._apply_click_offset(pt, offset_rel)
             self.click_abs(pt.x, pt.y)
             self._log_click(kw0, keywords, pt, "ocr", category=self._step_category)
             return self._finish_click(verify, before, keywords, pt)
@@ -171,6 +176,25 @@ class _GuardMixin:
         self._last_locate_source = "none"
         print(f"[未命中] {keywords}")
         return False
+
+    def _apply_click_offset(self, pt, offset_rel):
+        """click_text 可选锚点偏移: 按屏宽高比例移动点击点(None 原样返回)。
+
+        2026-12-06 更多活动实机: 卡片标题文字在卡片顶部, 标题栏本身不是热区,
+        实际热区是标题下方约 0.25 屏高的卡片插图; 用 offset_rel=[0,0.25] 表达,
+        不写死绝对坐标(引擎工作区恒为 1280x720, 比例偏移跨分辨率稳定)。
+        """
+        if not offset_rel:
+            return pt
+        w = self.screen_w or 1280
+        h = self.screen_h or 720
+        dx = int(round(float(offset_rel[0]) * w))
+        dy = int(round(float(offset_rel[1]) * h))
+        if dx == 0 and dy == 0:
+            return pt
+        nx, ny = int(pt.x) + dx, int(pt.y) + dy
+        print(f"[偏移点击] 锚点({pt.x},{pt.y}) + ({dx},{dy})px -> ({nx},{ny})")
+        return Point(nx, ny, w, h)
 
     def _finish_click(self, verify: bool, before, keywords, pt) -> bool:
         """1.0 #10: 可选点后校验。仅 no_change（界面没动）否决战果；failed 不否决。"""

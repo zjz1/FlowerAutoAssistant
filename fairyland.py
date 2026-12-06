@@ -34,6 +34,13 @@ TAB_REGION = [0.10, 0.04, 0.45, 0.18]           # 在线领取/每日任务 标�
 REWARD_REGION = REWARD_REGION_WIDE               # 奖励弹窗（通用大区域）
 SAT_TH = 40                                      # 按钮底色饱和度阈值: >=40 可点, <40 置灰/不可领
 
+# ---- 第二入口「更多活动」区域（实机标定 2026-12-06） ----
+MORE_ACTIVITY_REGION = [0.80, 0.12, 1.0, 0.30]   # 右上「更多活动」按钮
+MORE_MENU_REGION = [0.0, 0.22, 0.40, 0.40]       # 菜单已开判据(图鉴/精灵伙伴/玩法)
+MORE_TAB_REGION = [0.10, 0.12, 0.55, 0.22]       # 缤纷乐园/福利中心/时光记忆 页签带
+FAIRYLAND_CARD_REGION = [0.0, 0.28, 0.5, 0.36]   # 缤纷乐园第一屏「花仙乐园」卡片标题
+CARD_BODY_OFFSET_REL = [0.0, 0.25]               # 标题 -> 卡片插图中心(实机 y225 -> ~405)
+
 NUM_PAIR_RE = re.compile(r"(\d+)\s*/\s*(\d+)")
 
 
@@ -74,7 +81,7 @@ def _ensure_garden(eng: EnginePort) -> bool:
 
 
 def _open_fairyland(eng: EnginePort) -> bool:
-    """已打开则复用；否则 家园 -> 菜单 -> 花仙乐园。"""
+    """已打开则复用；否则「菜单」优先，失败回退「更多活动」。"""
     blocks = eng.ocr_blocks(None)
     joined = " ".join(str(b.get("text", "")) for b in blocks)
     if "累计在线时间" in joined and "每日任务" in joined:
@@ -83,6 +90,14 @@ def _open_fairyland(eng: EnginePort) -> bool:
 
     if not _ensure_garden(eng):
         return False
+    if _open_fairyland_menu(eng):
+        return True
+    print("    [乐园] 菜单入口未进入, 回退「更多活动」入口")
+    return _open_fairyland_more(eng)
+
+
+def _open_fairyland_menu(eng: EnginePort) -> bool:
+    """第一入口: 家园 -> 菜单 -> 花仙乐园。菜单已开则不重复点菜单。"""
     # 菜单已展开时「花仙乐园」可见, 不再点菜单(再点会收起)。
     # 2026-12-04 实机: 点开菜单后 1.5s 首帧偶发只读到「图鉴/精灵伙伴/玩法」而漏掉首排
     # 「花仙乐园」(菜单弹出动画中) -> 单次 click_text 直接判失败。现改为:
@@ -113,26 +128,96 @@ def _open_fairyland(eng: EnginePort) -> bool:
         print("    [乐园] 未找到「花仙乐园」")
         return False
     time.sleep(1.5)
+    return _wait_fairyland_panel(eng)
 
-    # 菜单入口可能直接开奖励面板, 也可能先到花仙乐园主界面(掷骰子棋盘)
-    joined = " ".join(str(b.get("text", "")) for b in eng.ocr_blocks(None))
-    if "累计在线时间" not in joined and "每日任务" not in joined:
-        if "GO" in joined or "宝藏扭蛋" in joined or "花仙乐园" in joined:
+
+def _wait_fairyland_panel(eng: EnginePort, timeout: float = 8.0) -> bool:
+    """点入口后等奖励面板；若先到棋盘(宝藏扭蛋/GO)则点一次「获取骰子」。"""
+    tried_get = False
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        joined = " ".join(str(b.get("text", "")) for b in eng.ocr_blocks(None))
+        if "累计在线时间" in joined or "每日任务" in joined:
+            print(f"    [乐园] 奖励面板就绪({time.time() - t0:.1f}s)")
+            return True
+        if not tried_get and ("GO" in joined or "宝藏扭蛋" in joined or "花仙乐园" in joined):
+            tried_get = True
             # 主界面左侧「获取骰子」按钮(OCR 可能分两行: 获取 / 骰子)
             if not eng.click_text(["获取骰子"], region_rel=[0.0, 0.10, 0.18, 0.26],
                                   min_score=0.3, no_fallback=True):
                 print("    [乐园] 主界面未找到「获取骰子」")
                 return False
             time.sleep(1.5)
-
-    t0 = time.time()
-    while time.time() - t0 < 8:
-        joined = " ".join(str(b.get("text", "")) for b in eng.ocr_blocks(None))
-        if "累计在线时间" in joined or "每日任务" in joined:
-            print(f"    [乐园] 奖励面板就绪({time.time() - t0:.1f}s)")
-            return True
         time.sleep(1.0)
     print("    [乐园] 奖励面板就绪超时")
+    return False
+
+
+def _more_page_open(eng: EnginePort) -> bool:
+    """更多活动页是否已打开（默认缤纷乐园页签在屏）。"""
+    return eng.locate(["缤纷乐园"], region_rel=MORE_TAB_REGION,
+                      min_score=0.3, need_refine=False, log_miss=False) is not None
+
+
+def _more_page_visible(eng: EnginePort) -> bool:
+    """更多活动页是否在屏（任一声明页签），用于失败时决定是否关页。"""
+    return eng.locate(["缤纷乐园", "福利中心", "时光记忆"], region_rel=MORE_TAB_REGION,
+                      min_score=0.3, need_refine=False, log_miss=False) is not None
+
+
+def _open_fairyland_more(eng: EnginePort) -> bool:
+    """第二入口(兜底): 右上「更多活动」-> 缤纷乐园 -> 花仙乐园卡片插图 -> 奖励面板。
+
+    实机 2026-12-06:
+      - 卡片标题栏不是热区，热区是标题下方约 0.25 屏高的卡片插图；
+      - 菜单展开时第一次点「更多活动」只关闭菜单(模态吞点击)，需再点一次；
+      - 花仙乐园在缤纷乐园第一屏；若页面停在第二屏则右滑回第一屏。
+    """
+    if not _more_page_open(eng):
+        menu_open = eng.locate(["图鉴", "精灵伙伴", "玩法"], region_rel=MORE_MENU_REGION,
+                               need_refine=False, log_miss=False) is not None
+        times = 2 if menu_open else 1
+        for i in range(times):
+            if not eng.click_text(["更多活动"], region_rel=MORE_ACTIVITY_REGION,
+                                  min_score=0.3, no_fallback=True):
+                print("    [乐园] 未找到「更多活动」")
+                return False
+            time.sleep(1.5 if i == times - 1 else 1.0)
+        t0 = time.time()
+        while time.time() - t0 < 5:
+            if _more_page_open(eng):
+                break
+            time.sleep(0.8)
+        else:
+            print("    [乐园] 更多活动页未就绪")
+            if _more_page_visible(eng):
+                eng.close_dialog()
+            return False
+
+    pt = None
+    for _ in range(2):
+        pt = eng.locate(FAIRYLAND_TEXTS, region_rel=FAIRYLAND_CARD_REGION,
+                        min_score=0.3, need_refine=True, log_miss=False)
+        if pt is not None:
+            break
+        eng.swipe_rel(0.18, 0.50, 0.82, 0.50, duration_ms=700)
+        time.sleep(1.8)
+    if pt is None:
+        print("    [乐园] 更多活动页未找到「花仙乐园」")
+        if _more_page_visible(eng):
+            eng.close_dialog()
+        return False
+
+    w, h = eng.screen_w or 1280, eng.screen_h or 720
+    x = int(pt.x + CARD_BODY_OFFSET_REL[0] * w)
+    y = int(pt.y + CARD_BODY_OFFSET_REL[1] * h)
+    print(f"    [乐园] 点花仙乐园卡片插图 ({x},{y})")
+    eng.click_abs(x, y)
+    time.sleep(2.0)
+    if _wait_fairyland_panel(eng):
+        return True
+    print("    [乐园] 更多活动入口未到达奖励面板")
+    _close_fairyland(eng)
     return False
 
 

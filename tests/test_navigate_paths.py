@@ -96,14 +96,36 @@ class PathSelectionTests(unittest.TestCase):
 
 
 class EntriesSchemaTests(unittest.TestCase):
-    def test_party_and_shine_have_two_paths(self):
+    @staticmethod
+    def _walk(steps):
+        for s in steps:
+            if not isinstance(s, dict):
+                continue
+            yield s
+            for k in ("then", "else", "do"):
+                if isinstance(s.get(k), list):
+                    yield from EntriesSchemaTests._walk(s[k])
+
+    def test_party_and_shine_paths(self):
         p = Path(__file__).resolve().parents[1] / "flows" / "common" / "entries.json"
         data = json.loads(p.read_text(encoding="utf-8"))["targets"]
         for name in ("花灵派对", "闪耀变身"):
             paths = data[name]["paths"]
-            self.assertEqual([x["id"] for x in paths], ["menu", "home"])
+            self.assertEqual([x["id"] for x in paths], ["menu", "home", "more"])
             self.assertEqual(paths[0]["when"], ["菜单"])
             self.assertEqual(paths[1]["when"], ["家园"])
+            more = paths[2]
+            self.assertEqual(more["when"], ["更多活动", "缤纷乐园"])
+            nodes = list(self._walk(more["steps"]))
+            clicks = [s for s in nodes if s.get("type") == "click_text"
+                      and s.get("mark") and s.get("text") == [name]]
+            self.assertTrue(clicks)                       # 目标卡片必须带 mark
+            self.assertTrue(all(s.get("offset_rel") == [0.0, 0.25] for s in clicks))
+            slides = [s for s in nodes if s.get("type") == "slide"]
+            self.assertEqual(len(slides), 1)
+            # 花灵派对在第二屏(左滑过去), 闪耀变身在第一屏(找不到时右滑回来)
+            self.assertEqual(slides[0]["start_rel"],
+                             [0.82, 0.50] if name == "花灵派对" else [0.18, 0.50])
         self.assertEqual(data["花灵派对"]["verify_text"], ["时长礼包", "每日任务"])
         self.assertEqual(data["花灵派对"]["verify_region_rel"], [0.0, 0.36, 0.16, 0.6])
         self.assertNotIn("verify_text", data["闪耀变身"])

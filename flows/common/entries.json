@@ -46,6 +46,47 @@
             "then": [
               { "type": "click_text", "text": ["闪耀变身"], "min_score": 0.4, "mark": true, "delay": 1.5 }
             ] }
+        ] },
+        { "id": "more", "when": ["更多活动", "缤纷乐园"], "steps": [
+          { "type": "if_text", "text": ["更多活动"], "min_score": 0.3,
+            "region_rel": [0.80, 0.12, 1.0, 0.30],
+            "then": [
+              { "type": "if_text", "text": ["图鉴", "精灵伙伴", "玩法"], "min_score": 0.4,
+                "region_rel": [0.0, 0.22, 0.40, 0.40],
+                "then": [
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.0 },
+                  { "type": "sleep", "seconds": 0.8 },
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.5 }
+                ],
+                "else": [
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.5 }
+                ] }
+            ] },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["缤纷乐园"], "min_score": 0.4,
+            "then": [
+              { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
+                "region_rel": [0.60, 0.28, 0.95, 0.36],
+                "then": [
+                  { "type": "click_text", "text": ["闪耀变身"], "min_score": 0.4,
+                    "region_rel": [0.60, 0.28, 0.95, 0.36],
+                    "offset_rel": [0.0, 0.25], "no_fallback": true, "mark": true, "delay": 1.5 }
+                ],
+                "else": [
+                  { "type": "slide", "start_rel": [0.18, 0.50], "end_rel": [0.82, 0.50],
+                    "duration_ms": 700, "delay": 1.5 },
+                  { "type": "if_text", "text": ["闪耀变身"], "min_score": 0.4,
+                    "region_rel": [0.60, 0.28, 0.95, 0.36],
+                    "then": [
+                      { "type": "click_text", "text": ["闪耀变身"], "min_score": 0.4,
+                        "region_rel": [0.60, 0.28, 0.95, 0.36],
+                        "offset_rel": [0.0, 0.25], "no_fallback": true, "mark": true, "delay": 1.5 }
+                    ] }
+                ] }
+            ] }
         ] }
       ],
       "nav": [
@@ -96,6 +137,47 @@
           { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
             "then": [
               { "type": "click_text", "text": ["花灵派对"], "min_score": 0.4, "mark": true, "delay": 1.5 }
+            ] }
+        ] },
+        { "id": "more", "when": ["更多活动", "缤纷乐园"], "steps": [
+          { "type": "if_text", "text": ["更多活动"], "min_score": 0.3,
+            "region_rel": [0.80, 0.12, 1.0, 0.30],
+            "then": [
+              { "type": "if_text", "text": ["图鉴", "精灵伙伴", "玩法"], "min_score": 0.4,
+                "region_rel": [0.0, 0.22, 0.40, 0.40],
+                "then": [
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.0 },
+                  { "type": "sleep", "seconds": 0.8 },
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.5 }
+                ],
+                "else": [
+                  { "type": "click_text", "text": ["更多活动"], "min_score": 0.3,
+                    "region_rel": [0.80, 0.12, 1.0, 0.30], "no_fallback": true, "delay": 1.5 }
+                ] }
+            ] },
+          { "type": "sleep", "seconds": 1.0 },
+          { "type": "if_text", "text": ["缤纷乐园"], "min_score": 0.4,
+            "then": [
+              { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
+                "region_rel": [0.0, 0.28, 0.5, 0.36],
+                "then": [
+                  { "type": "click_text", "text": ["花灵派对"], "min_score": 0.4,
+                    "region_rel": [0.0, 0.28, 0.5, 0.36],
+                    "offset_rel": [0.0, 0.25], "no_fallback": true, "mark": true, "delay": 1.5 }
+                ],
+                "else": [
+                  { "type": "slide", "start_rel": [0.82, 0.50], "end_rel": [0.18, 0.50],
+                    "duration_ms": 700, "delay": 1.5 },
+                  { "type": "if_text", "text": ["花灵派对"], "min_score": 0.4,
+                    "region_rel": [0.0, 0.28, 0.5, 0.36],
+                    "then": [
+                      { "type": "click_text", "text": ["花灵派对"], "min_score": 0.4,
+                        "region_rel": [0.0, 0.28, 0.5, 0.36],
+                        "offset_rel": [0.0, 0.25], "no_fallback": true, "mark": true, "delay": 1.5 }
+                    ] }
+                ] }
             ] }
         ] }
       ],

@@ -13,7 +13,7 @@ from unittest import mock
 
 import fairyland
 from ocr_engine.ui_texts import expand_texts
-from tests.fake_engine import point
+from tests.fake_engine import block, point
 
 
 class _EntryFake:
@@ -52,6 +52,7 @@ class _EntryFake:
 class FairylandEntryTests(unittest.TestCase):
     def _run(self, eng):
         with mock.patch.object(fairyland, "_ensure_garden", return_value=True), \
+                mock.patch.object(fairyland, "_open_fairyland_more", return_value=False), \
                 mock.patch.object(fairyland.time, "sleep", return_value=None):
             return fairyland._open_fairyland(eng)
 
@@ -75,6 +76,97 @@ class FairylandEntryTests(unittest.TestCase):
         eng = _EntryFake(fairyland_hits=[False] * 6, menu_open=True)
         self.assertFalse(self._run(eng))
         self.assertFalse(any(c[0] == "click_text" and "花仙乐园" in c[1] for c in eng.calls))
+
+
+class FairylandMoreFallbackTests(unittest.TestCase):
+    """菜单优先 + 更多活动兜底（2026-12-06 用户确认方案）。"""
+
+    @staticmethod
+    def _eng():
+        eng = mock.Mock()
+        eng.ocr_blocks.return_value = []
+        return eng
+
+    def test_menu_success_skips_more(self):
+        eng = self._eng()
+        with mock.patch.object(fairyland, "_ensure_garden", return_value=True), \
+                mock.patch.object(fairyland, "_open_fairyland_menu", return_value=True), \
+                mock.patch.object(fairyland, "_open_fairyland_more") as more:
+            self.assertTrue(fairyland._open_fairyland(eng))
+            more.assert_not_called()
+
+    def test_menu_fail_falls_back_to_more(self):
+        eng = self._eng()
+        with mock.patch.object(fairyland, "_ensure_garden", return_value=True), \
+                mock.patch.object(fairyland, "_open_fairyland_menu", return_value=False), \
+                mock.patch.object(fairyland, "_open_fairyland_more", return_value=True) as more:
+            self.assertTrue(fairyland._open_fairyland(eng))
+            more.assert_called_once_with(eng)
+
+
+class _MoreFake:
+    """更多活动页假引擎：菜单模态吞第一次点击，页面打开后卡片标题可定位。"""
+    screen_w, screen_h = 1280, 720
+    config: dict = {}
+
+    def __init__(self, menu_open=True):
+        self.menu_open = menu_open
+        self.page_open = False
+        self.clicks = []
+        self.click_abs_calls = []
+        self.closed = 0
+
+    def locate(self, kws, **kw):
+        kws = [kws] if isinstance(kws, str) else list(kws)
+        if any(k in kws for k in ("图鉴", "精灵伙伴", "玩法")):
+            return point(105, 199) if self.menu_open else None
+        if "缤纷乐园" in kws or "福利中心" in kws or "时光记忆" in kws:
+            return point(168, 121) if self.page_open else None
+        if "花仙乐园" in kws:
+            return point(214, 225) if self.page_open else None
+        return None
+
+    def click_text(self, kws, **kw):
+        self.clicks.append(tuple(kws))
+        if "更多活动" in kws:
+            if self.menu_open:
+                self.menu_open = False      # 第一次只关闭模态菜单
+            else:
+                self.page_open = True       # 第二次才打开活动页
+            return True
+        return False
+
+    def ocr_blocks(self, img=None, region_rel=None):
+        if self.page_open:                  # 卡片点击后到达奖励面板
+            return [block("累计在线时间", 500, 300), block("每日任务", 300, 80)]
+        return []
+
+    def click_abs(self, x, y):
+        self.click_abs_calls.append((int(x), int(y)))
+
+    def swipe_rel(self, *a, **kw):
+        pass
+
+    def close_dialog(self, **kw):
+        self.closed += 1
+
+
+class FairylandMoreEntryTests(unittest.TestCase):
+    def _run(self, eng):
+        with mock.patch.object(fairyland.time, "sleep", return_value=None):
+            return fairyland._open_fairyland_more(eng)
+
+    def test_menu_open_double_click_and_card_offset(self):
+        eng = _MoreFake(menu_open=True)
+        self.assertTrue(self._run(eng))
+        self.assertEqual(eng.clicks.count(("更多活动",)), 2)
+        self.assertEqual(eng.click_abs_calls, [(214, 405)])   # 标题 y225 + 0.25*720
+
+    def test_menu_closed_single_click_and_card_offset(self):
+        eng = _MoreFake(menu_open=False)
+        self.assertTrue(self._run(eng))
+        self.assertEqual(eng.clicks.count(("更多活动",)), 1)
+        self.assertEqual(eng.click_abs_calls, [(214, 405)])
 
 
 class MenuAliasFlowTests(unittest.TestCase):

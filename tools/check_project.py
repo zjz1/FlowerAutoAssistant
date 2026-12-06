@@ -381,6 +381,11 @@ def check_flow_struct(errors: list[str], verbose: bool) -> None:
                 if not (isinstance(v, list) and len(v) == 2
                         and all(is_num(x) and 0.0 <= x <= 1.0 for x in v)):
                     errors.append(f"[flow] fallback_rel 须为 2 个 0~1 数字 @ {loc}: {v!r}")
+            if "offset_rel" in node:
+                v = node["offset_rel"]
+                if not (isinstance(v, list) and len(v) == 2
+                        and all(is_num(x) and -1.0 <= x <= 1.0 for x in v)):
+                    errors.append(f"[flow] offset_rel 须为 2 个 -1~1 数字 @ {loc}: {v!r}")
 
     _log(f"  flow 结构: 已校验 {checked} 个 JSON")
     if verbose:

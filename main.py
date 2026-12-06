@@ -49,6 +49,15 @@ def parse_args():
 
 
 def main():
+    # 管道/重定向时 Python 默认块缓冲(约 8KB), 长流程日志会滞后数分钟;
+    # 2026-12-05 实机曾因此把「仙豆任务仍在慢速推进」误判为卡死(末尾停在“点击 兑换花种”)。
+    # 与 -u 等效, 保证每行进度实时可见; 控制台直跑行为不变。
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+        sys.stderr.reconfigure(line_buffering=True)
+    except Exception:
+        pass
+
     args = parse_args()
     signal.signal(signal.SIGINT, _on_signal)
 
