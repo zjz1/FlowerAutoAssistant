@@ -290,7 +290,7 @@ DeviceBackend
 
 ### 6.1 MaaFw 版本升级路径
 
-**现状**：`requirements.txt` 为 `maafw>=1.4.0`，实际安装 5.12.3；最新稳定 5.16.1；预发布 6.0.0b4。
+**现状**：`requirements.txt` 为 `maafw>=5.12.3,<6`，实际安装 5.12.3；5.16.1 可用（CI 使用）；6.0.0 已是最新稳定版，但本项目未做 6.x 兼容验证。
 
 **兼容性证据**：
 
@@ -300,7 +300,7 @@ DeviceBackend
 
 **建议步骤**：
 
-1. `requirements.txt` 收紧为 `maafw>=5.16.1,<6`（避免新环境漂到 6.x）。
+1. 当前已收紧为 `maafw>=5.12.3,<6`；P0 通过后再单独升级到 5.16.1（避免同时改两个变量）。
 2. `pip install -U "maafw==5.16.1"`。
 3. 跑全量单测 + `check_project --with-tests`。
 4. MuMu 实机冒烟：连接、截图、点击、`navigate 花灵派对`、一轮 `领取奖励`。

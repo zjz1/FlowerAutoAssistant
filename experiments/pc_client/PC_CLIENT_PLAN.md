@@ -1,7 +1,7 @@
 # 小花仙 PC 微端支持：最终开发方案
 
 > 日期：2026-12-06
-> 状态：最终执行方案（后续实施以本文为准）
+> 状态：**暂不开发（2026-12-07 评估结论）**；本文保留为技术预案，重启条件见 `FINAL_REPORT.md`。
 > 归档：`experiments/pc_client/`（实验区；不直接改主体）
 > 依据：`PC_CLIENT_FEASIBILITY.md`（同目录预研报告）+ 本机核实（MaaFw 5.12.3 / 项目源码）
 > 原则：先探测后改码；ADB 主线零回归；P0 不过即停；WebUI 冻结
@@ -31,7 +31,7 @@
 | Win32 原生库存在 | `.venv/Lib/site-packages/maa/bin/MaaWin32ControlUnit.dll`（约 670KB） |
 | 窗口枚举可用 | `maa.toolkit.Toolkit.find_desktop_windows()`，返回 `DesktopWindow(hwnd, class_name, window_name)` |
 | 截图/输入枚举 | GDI=1 / FramePool=2 / PrintWindow=16 / ScreenDC=32 / Background=18 / Foreground=40；Seize=1 / SendMessage=2 / PostMessage=4 / Interception=512 |
-| 项目依赖 | `requirements.txt` 为 `maafw>=1.4.0` |
+| 项目依赖 | `requirements.txt` 为 `maafw>=5.12.3,<6` |
 | ADB 耦合点 | `_device.py` 的 connect/分辨率/前台包名/launch/stop/restart/阶段判定/back 均属实 |
 | 业务端口 | `core/ports.py` 的 `DevicePort` 暴露 `adb_path/address` |
 | 配置现状 | `config/schema.py` 只有 `app_package/app_activity`，无 Win32 键 |

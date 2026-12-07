@@ -155,6 +155,9 @@
 
 ### Docs
 
+- PC 微端 / 网页端适配预研结论（2026-12-07）：**暂不开发**。技术预案、审阅修正与最终报告归档于
+  `experiments/pc_client/`；主体继续 MuMu + ADB，无运行代码改动。重启条件见
+  `experiments/pc_client/FINAL_REPORT.md` §6。
 - `docs/API_CONTRACT.md`（2026-11-23 P5）：补充 contracts.py 机器可读镜像说明、§1 请求边界（400/415/413 与判定顺序）、§5 SSE 心跳/游标时序、§11 契约测试与端点覆盖矩阵。
 - 新增 `docs/RELEASE_PLAN_1.0.md`：1.0 发布准备最终方案（23 项、阶段、门槛）。
 - 新增 `THIRD_PARTY_NOTICES.md` / `ASSETS.md` / `docs/RELEASE_SCAN.md`；README 补充素材与许可说明。
