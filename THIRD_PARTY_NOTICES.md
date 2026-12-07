@@ -52,6 +52,21 @@ onnxruntime 的 MIT 文本、RapidOCR 与 OpenCV 的 Apache 文本以上游仓�
 - 上游源码与获取方式：https://github.com/MaaXYZ/MaaFramework ；
 - 本项目源代码仍按 MIT 发布；LGPL 义务仅覆盖 `maafw` 及其修改（如有）。
 
+## 许可证边界（2026-12-07 复核）
+
+- **本项目自身代码：MIT**（见 `LICENSE`）。依赖 LGPL 组件**不会**要求本项目改为 LGPL。
+- **MaaFw（MaaFramework）是开源库**：仓库 https://github.com/MaaXYZ/MaaFramework ，许可证 **LGPL-3.0**；
+  本项目仅以独立 Python 包 / 独立 DLL 形式依赖，未修改其源码。
+- **未包含 AGPL-3.0 代码**：`MaaAssistantArknights`（MAA）为 **AGPL-3.0**；本项目只是参考其行为说明与
+  界面风格，文档引用与「关于」页致谢，**未复制其源码**。若未来复制 AGPL 代码，必须整体改为 AGPL 或取得授权。
+- **LGPL-3.0 合规做法**：动态加载、保留独立文件、用户可替换；随附 `licenses/LGPL-3.0.txt` 与上游源码链接；
+  未修改 maafw，因此无需公开本项目代码。
+- **打包约束（重要）**：发行包必须使用 PyInstaller **onedir**（`COLLECT`，当前 `tools/faa_webui.spec` 已满足），
+  **不得 onefile 或把 maafw 的 DLL 静态合并进 exe**，否则用户无法替换 LGPL 组件，违反 LGPL 的可替换要求。
+- **PyInstaller** 仅构建期使用，其 bootloader 例外（exception）允许分发打包产物，不影响本项目 MIT。
+- 其余依赖均为宽松许可：RapidOCR/OpenCV 为 Apache-2.0，Pillow 为 MIT-CMU，NumPy 为 BSD-3-Clause，
+  onnxruntime 为 MIT；可继续以 MIT 发布。
+
 ## 游戏素材
 
 `resource/template/` 下的 38 个模板是游戏界面截图裁剪，**不属于**上述第三方软件许可证，也**不在 MIT 授权范围内**。来源、用途、版权归属和下架机制见 `ASSETS.md`。
