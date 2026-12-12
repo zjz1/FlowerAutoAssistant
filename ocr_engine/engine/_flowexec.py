@@ -12,6 +12,7 @@ import time
 
 from .._exceptions import BranchAborted, FlowFailed, StopRequested, stop_requested
 from .._failures import report_failure
+from ._recover import RecoverRequired
 
 class _FlowExecMixin:
     # ---- 流程执行 ----
@@ -20,6 +21,19 @@ class _FlowExecMixin:
         """在需要中断的位置调用: 若已请求停止则抛 StopRequested 中断流程。"""
         if stop_requested():
             raise StopRequested("收到停止请求, 中断流程")
+
+    def _note_env_failure(self, where: str) -> None:
+        """记录一次“环境不可用”信号（归位失败/导航耗尽），同一模块累计 2 次升级恢复。
+
+        单个业务入口 MISS 不算环境失败（不触发重启）；同一模块累计 2 次无法归位/进入目标
+        界面，说明画面已不可用，由 run_daily 重启游戏客户端后重跑本模块。
+        非每日编排（单流程）只计数不抛异常，保持旧行为。
+        """
+        self._env_fails = getattr(self, "_env_fails", 0) + 1
+        print(f"[恢复] 环境失败计数 {self._env_fails}/2: {where}")
+        if getattr(self, "_recovery_enabled", False) and self._env_fails >= 2:
+            raise RecoverRequired("environment_stuck",
+                                  f"同一模块累计 {self._env_fails} 次环境失败: {where}")
 
     def wait_text(self, keywords, timeout=30, interval=1.0, need_refine: bool = True,
                   min_score: float = 0.5, region_rel=None, exact: bool = False):
@@ -517,6 +531,9 @@ class _FlowExecMixin:
             time.sleep(step.get("delay", 1.0))
         print(f"{pad}[navigate] 《{target}》 {rounds} 轮未命中, 放弃")
         report_failure(self._module, f"navigate 进入《{target}》{rounds} 轮未命中, 放弃")
+        # 2026-12-08: 入口/导航全灭可能是断线弹窗遮挡 —— 如实登记后再升级环境恢复。
+        self.guard_recover_blockers(f"navigate:{target}")
+        self._note_env_failure(f"navigate:{target}")
         return False
 
     def _verify_entry(self, verify_text, region_rel=None, timeout=5.0,

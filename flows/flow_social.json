@@ -13,6 +13,7 @@
         { "_note": "浇水奖励弹窗(A10 定案 2026-10-05, 10-05 日志): 点「浇水」后弹「恭喜获得」奖励弹窗, 且会**延迟**弹出 —— 组2 连拍(点后 3s 内)未见弹窗, 10-05 日志却证实它在关面板阶段才出现并遮蔽 tree_close(最高分仅 0.433), 继而阻塞 4.1.2 三轮与采粉入口(画面 OCR 全文只剩「恭喜获得@(638,171)」)。旧 click_rel(0.5,0.9389) 在弹窗出现前盲点, 属无效步骤且违反规则6 → 删除。守卫设计: 该弹窗与在线礼包/花灵派对/奇妙花宝的同款奖励弹窗一致, 带「点击任意处关闭」文字, 点任意处即关 —— 主关键字「点击任意处关闭」, 兜底把弹窗标题「恭喜获得」也列入 click_text(点标题=点弹窗本体, 同样关闭)" },
         { "type": "if_config",
           "key": "enable_water",
+          "checkpoint": "social.water",
           "op": "!=",
           "value": false,
           "_note": "摇钱树浇水开关(2026-10-11 用户需求: 浇水需可独立启停; 默认 true 不改变既有行为; webui ⚙ 面板新增开关, set_config 白名单同步补 enable_mine/enable_rabbit —— 里程碑 82 加面板时漏了处理器, 矿洞勾选曾被静默丢弃)。false 时整段跳过(不点摇钱树、不读计数、不关面板)。⚠ 主 agent 审阅修订(里程碑 87): 原提交为 value:true, 但引擎 eval_config 对缺失键取 None —— None==true 为 FALSE, 会让尚未含该键的既有 config.json(用户现网即无此键)静默停掉浇水, 与『默认 true』声明及 ⚙ 面板显示(默认 true)不符; 改 op:'!=' value:false 后语义等价且缺键安全: 缺键 None!=false=TRUE(照常浇水) / true!=false=TRUE / false!=false=FALSE(跳过)。其它 value:true 开关(shine/pollin/like)因 config.example.json 与现网 config.json 均已含键, 本次不动。",
@@ -64,6 +65,7 @@
         { "_note": "----- 4.1.2 闪耀委托挑战（enable_shine，10-21点=21:00 截止，if_time window=[10,20]；复用上面留在的家族活动预界面）-----" },
         { "type": "if_config",
           "key": "enable_shine",
+          "checkpoint": "social.shine",
           "value": true,
           "then": [
               { "type": "if_time",
@@ -131,6 +133,7 @@
         { "_note": "流程(用户口述定稿): ①家族活动页 OCR「矿洞探险」点击进入; ②矿洞页 OCR「每日礼包」与「明日再来」; ③「每日礼包」出现 **2 个**=今日可领(正常态), 任点其一; ④弹领取成功界面, 点任意处关闭; ⑤若「明日再来」在屏且「每日礼包」只剩 **1 个**=今日已领, 跳过领取。实现: count_text(每日礼包)>=2 走领取链(引擎语义 n>=threshold); 否则按「明日再来」分支持跳过, 状态未识别同样不点(诚实跳过)。全程 OCR 无直坐标; 领取成功弹窗与浇水/奇妙花宝同款奖励弹窗族(「点击任意处关闭」)" },
         { "type": "if_config",
           "key": "enable_mine",
+          "checkpoint": "social.mine",
           "value": true,
           "then": [
               { "type": "if_text", "text": ["矿洞探险"], "min_score": 0.4,
@@ -194,6 +197,7 @@
         { "_note": "----- 4.1.4 守望兔子（2026-10-25 实装; 周五~周日开放 if_weekday days=[4,5,6]（0=周一）; 总收获档位门控领取; 页面结构 2026-10-25 实机采集: 三档奖励钮右栏纵排 7200/20000/72000, 整块 OCR「总收获72000奖励」「20000奖励」「7200奖励」@x≈0.85; 右下角总收获纯数字 @rel(0.94,0.965); 领取弹窗=「恭喜获得」+「点击任意处关闭」同矿洞/浇水弹窗族; 已领=绿勾, 按钮文字不变 —— 全程 OCR 点文字块自身, 无写死坐标)-----" },
         { "type": "if_config",
           "key": "enable_rabbit",
+          "checkpoint": "social.rabbit",
           "value": true,
           "then": [
               { "type": "if_weekday", "days": [4, 5, 6],
@@ -254,6 +258,7 @@
         { "_note": "===== 4.2 好友采粉（enable_pollin）=====" },
         { "type": "if_config",
           "key": "enable_pollin",
+          "checkpoint": "social.pollin",
           "value": true,
           "default": true,
           "then": [

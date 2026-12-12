@@ -28,6 +28,7 @@ FAA 的源代码采用 MIT 许可证（见 `LICENSE`）。发行包包含或依�
 |---|---|---|
 | .NET 8 / WPF | MIT | 自包含发布件随附 .NET 运行时 |
 | CommunityToolkit.Mvvm | MIT | MVVM 工具包 |
+| H.NotifyIcon.Wpf | MIT | 托盘图标（NuGet 2.3.0）；许可证文本见 `licenses/MIT-H.NotifyIcon.Wpf.txt` |
 | WebView2 Runtime | Microsoft 许可 | 随 Windows/Edge 提供，不随本项目再分发 |
 
 自包含 WPF 发布件中的 .NET 运行时及其第三方组件，以 Microsoft .NET 发布说明中的第三方 notices 为准。

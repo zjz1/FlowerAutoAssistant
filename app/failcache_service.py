@@ -17,6 +17,8 @@ from app.log_service import append as log_append
 BASE = Path(__file__).resolve().parents[1]
 FAIL_CACHE_DIR = BASE / "data" / "fail_cache"
 FAIL_ARCHIVE_DIR = BASE / "data" / "fail_archives"
+# W2-002: 归档目录最多保留最近 N 份；目录名是 YYYYMMDD_HHMMSS，按名称倒序即时间序。
+FAIL_ARCHIVE_KEEP = 10
 
 _CACHE_PROMPT_PENDING = True      # 本次服务会话是否还未弹出过缓存提醒
 LAST_ARCHIVE = None               # 最近一次归档: {ts,count,bytes,files:set}
@@ -151,6 +153,25 @@ def clean(mode: str = "all", days: int | None = None) -> dict:
     return {"removed": removed, "bytes": rbytes, "sessions": rsess, "kept": kept}
 
 
+def prune_archives(keep: int = FAIL_ARCHIVE_KEEP) -> int:
+    """W2-002: 只保留最近 keep 份归档，返回删除的份数。
+
+    归档由 GET /api/log_download 每次触发；没有上限时反复下载会线性复制 fail_cache。
+    """
+    if keep < 0 or not FAIL_ARCHIVE_DIR.exists():
+        return 0
+    dirs = sorted((d for d in FAIL_ARCHIVE_DIR.iterdir() if d.is_dir()),
+                  key=lambda p: p.name, reverse=True)
+    removed = 0
+    for d in dirs[keep:]:
+        try:
+            shutil.rmtree(d)
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def archive(ts: str) -> dict:
     """把缓存目录现存全部截图复制到 data/fail_archives/<ts>/ + manifest。"""
     global LAST_ARCHIVE
@@ -209,6 +230,10 @@ def archive(ts: str) -> dict:
         log_append(f"[截图归档] 归档异常(不影响日志导出): {e}\n")
     else:
         LAST_ARCHIVE = {"ts": ts, "count": len(copied), "bytes": total, "files": set(copied)}
+        pruned = prune_archives()
+        if pruned:
+            log_append(f"[截图归档] 已清理旧归档 {pruned} 份"
+                       f"（保留最近 {FAIL_ARCHIVE_KEEP} 份）\n")
     invalidate_stat()
     return {"dir": str(dst), "count": len(copied), "bytes": total,
             "sessions": len({c.split("/")[0] for c in copied}), "session_files": sess_count,

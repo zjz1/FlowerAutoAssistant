@@ -21,7 +21,9 @@ def _reverse() -> dict:
     """别名 -> 整组 tuple（组内任一别名都能展开到全组）。"""
     try:
         data = json.loads(_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as e:
+        # 打包漏文件/文件损坏时不能静默：发行包会丢失全部别名，必须留下线索。
+        print(f"[别名表] WARN: 读取失败 {_PATH}: {e}")
         return {}
     rev: dict[str, tuple] = {}
     for g in data.get("groups", []):

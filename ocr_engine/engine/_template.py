@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .._constants import TEMPLATE_DIR
 from .._geometry import Point
+from ._stop import stop_guarded
 
 # V01-a(batch-11): 低灰度std模板观测阈值 —— 07_fragility 笔记 V01 实测口径(gray_std<25 的
 # 模板在低对比背景上 TM_SQDIFF 分数塌缩: 12 真实模板按引擎同款协议实测 6/12 最佳分=0.0000,
@@ -240,6 +241,7 @@ class _TemplateMixin:
                   f"{'命中' if hit else '未命中'} score={score:.4f} —— 低灰度std模板的 SQDIFF 分数"
                   f"在低对比背景下可能塌缩失真(07 笔记 V01 实测 6/12 最佳分=0.0000), 本行纯观测不改判定")
 
+    @stop_guarded
     def click_template(self, template: str, img=None, threshold=0.8,
                        region_rel=None, scale_range=(0.7, 1.0), fallback_rel=None,
                        no_fallback=False, metric: str = "sqdiff",

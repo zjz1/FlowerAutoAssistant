@@ -96,6 +96,10 @@ def run_category(eng: EnginePort, cat, max_pages=30, max_collect=None):
                 page_fails += 1
                 print(f"  [{cat}] 第{page}页 无法回到好友列表, 跳过(连续第{page_fails}次)")
                 if page_fails >= 3:
+                    # 2026-12-08: 连续多页回不了列表可能是断线弹窗遮挡，先升级环境恢复。
+                    guard = getattr(eng, "guard_recover_blockers", None)
+                    if callable(guard):
+                        guard("好友列表")
                     print(f"  [{cat}] 连续 3 页无法回到好友列表, 如实中止本类别"
                           f"(防整类别空转, 已采 {collected} 次)")
                     break

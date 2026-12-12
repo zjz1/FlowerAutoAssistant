@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import threading
 import time
 
 from pathlib import Path
@@ -17,9 +18,14 @@ from pathlib import Path
 import numpy as np
 
 from .._failures import report_failure
+from ._stop import stop_guarded
 
 # 2026-12-02: 启动阶段默认游戏包名(config.app_package 为空时的兜底)。
 DEFAULT_GAME_PACKAGE = "com.taomee.hua"
+
+# W2-003: 连接串行化 —— HTTP 手动连接与后台编排连接可能并发，二者不能同时改写
+# _ctrl / screen_w / screen_h。
+_CONNECT_LOCK = threading.Lock()
 
 class _DeviceMixin:
     # ---- 设备 ----
@@ -46,6 +52,11 @@ class _DeviceMixin:
         return job
 
     def connect(self) -> bool:
+        # W2-003: 串行化；运行中的 HTTP 重连已由路由层 409 拦下，这里是引擎侧兜底。
+        with _CONNECT_LOCK:
+            return self._connect_locked()
+
+    def _connect_locked(self) -> bool:
         from maa.controller import AdbController
         from maa.toolkit import Toolkit
 
@@ -303,6 +314,7 @@ class _DeviceMixin:
         self.last_frame_ts = time.monotonic()
         return img
 
+    @stop_guarded
     def click_abs(self, x: int, y: int) -> None:
         if getattr(self, "debug_click", False):
             self._snapshot_click(int(x), int(y))
@@ -327,6 +339,7 @@ class _DeviceMixin:
         except Exception as e:
             print(f"[截图调试] 失败: {e}")
 
+    @stop_guarded
     def click_rel(self, rx: float, ry: float) -> None:
         """按相对坐标点击 (自适应屏幕尺寸)。
         若屏幕尺寸未知(尚未截图)则先截图获取; 避免相对坐标算成 (0,0)。
@@ -341,6 +354,7 @@ class _DeviceMixin:
         print(f"[点击] 相对({rx:.3f},{ry:.3f}) -> 绝对({x},{y})")
         self.click_abs(x, y)
 
+    @stop_guarded
     def swipe_rel(self, rx1: float, ry1: float, rx2: float, ry2: float,
                   duration_ms: int = 300) -> None:
         """按相对坐标执行滑动手势(滚屏/拖动, 2026-10-06 方案一引入, 供好友列表底行补救等)。
@@ -361,6 +375,7 @@ class _DeviceMixin:
         print(f"[滑动] 相对({rx1:.3f},{ry1:.3f})->({rx2:.3f},{ry2:.3f}) "
               f"绝对({x1},{y1})->({x2},{y2}) {duration_ms}ms")
 
+    @stop_guarded
     def back(self) -> bool:
         """发送 Android 返回键 (adb shell input keyevent 4)。用于关闭弹窗/返回上一级。
         返回 True/False。失败时回退点击屏幕左上角。

@@ -14,7 +14,10 @@ import json
 import time
 
 from .._constants import BLOCKERS_PATH
+from .._exceptions import StopRequested
 from .._geometry import Point
+from ._recover import RecoverRequired
+from ._stop import stop_point
 
 
 class _BlockersMixin:
@@ -58,12 +61,30 @@ class _BlockersMixin:
         for entry in blockers:
             match = entry.get("match") or {}
             kws = [k for k in (match.get("any") or []) if isinstance(k, str) and k]
-            if not kws:
+            require_all = [k for k in (match.get("all") or [])
+                           if isinstance(k, str) and k]
+            if not kws and not require_all:
                 continue
             exact = bool(match.get("exact", False))
             exclude = [k for k in (match.get("exclude") or []) if isinstance(k, str) and k]
+            # 2026-12-08: 限定弹窗区域 + 多关键词“全部在屏”条件，降低世界聊天等误判。
+            cand = texts
+            region = match.get("region_rel")
+            if isinstance(region, list) and len(region) == 4 and sw and sh:
+                try:
+                    x1, y1, x2, y2 = (float(v) for v in region)
+                    left, top, right, bottom = x1 * sw, y1 * sh, x2 * sw, y2 * sh
+                    cand = [(b, t) for b, t in texts
+                            if t and left <= (b.get("center") or (0, 0))[0] <= right
+                            and top <= (b.get("center") or (0, 0))[1] <= bottom]
+                except (TypeError, ValueError):
+                    cand = texts
+            if require_all and not all(any(k in t for _, t in cand) for k in require_all):
+                continue
+            if not kws:
+                kws = require_all
             hit = None
-            for blk, txt in texts:
+            for blk, txt in cand:
                 if not txt or any(x in txt for x in exclude):
                     continue
                 if exact:
@@ -81,6 +102,7 @@ class _BlockersMixin:
                 "id": entry["id"],
                 "name": entry.get("name") or entry["id"],
                 "entry": entry,
+                "severity": entry.get("severity", "info"),
                 "text": txt,
                 "pt": Point(int(center[0]), int(center[1]), sw, sh),
             }
@@ -134,7 +156,8 @@ class _BlockersMixin:
                 if info is None:
                     break
                 ok = self.dismiss_blocker(info)
-                handled.append({"id": info["id"], "name": info["name"], "ok": bool(ok)})
+                handled.append({"id": info["id"], "name": info["name"], "ok": bool(ok),
+                                "severity": info.get("severity", "info")})
                 print(f"[阻断层] {info['name']} -> {'已关闭' if ok else '未确认关闭'}")
                 img = None          # 下一轮重新截图
                 if not ok:
@@ -143,3 +166,54 @@ class _BlockersMixin:
         finally:
             self._in_blocker_clear = prev
         return handled
+
+    # ---- 环境级弹窗升级（2026-12-08） ----
+    def _dump_environment_blocker(self, info: dict) -> None:
+        """环境弹窗故障存证：全量 OCR + 截图（受引擎存证预算约束，异常不影响恢复）。"""
+        dump = getattr(self, "dump_full_frame", None)
+        if callable(dump):
+            try:
+                dump(f"环境弹窗:{info.get('name')}")
+            except Exception as e:  # noqa: BLE001
+                print(f"[恢复] 弹窗存证失败(不影响恢复): {e}")
+
+    def guard_recover_blockers(self, where: str = "") -> bool:
+        """失败路径上的环境弹窗升级（仅 run_daily 启用）。
+
+        返回 False = 未命中环境级弹窗（或当前非每日编排）；
+        抛 RecoverRequired = 命中环境级弹窗，交编排层恢复后重跑当前模块。
+
+        说明：即使弹窗已成功关闭也升级恢复 —— 当前步骤已经因它失败，重跑模块最稳妥；
+        恢复阶梯会先复核场景（stage=in_game 时不会重启游戏，只重跑模块）。
+        """
+        if not getattr(self, "_recovery_enabled", False):
+            return False
+        stop_point(f"guard_recover_blockers {where}")
+        info = self.detect_blocker()
+        if not info:
+            return False
+        severity = (info.get("entry") or {}).get("severity", "info")
+        if severity != "recover":
+            # 普通覆盖层：先顺手关一次；关不掉说明画面已无法继续，按环境故障升级。
+            self._dump_environment_blocker(info)
+            try:
+                ok = self.dismiss_blocker(info)
+            except StopRequested:
+                raise
+            except Exception as e:  # noqa: BLE001 —— 关闭异常同样视为关不掉
+                ok = False
+                print(f"[阻断层] 关闭失败({info.get('name')}): {e}")
+            if ok:
+                return False
+            print(f"[恢复] 普通阻断层无法关闭: {info.get('name')} @ {where or '未知'}")
+            raise RecoverRequired("blocker_unclosable",
+                                  f"{info.get('name')} @ {where or '未知'} 关闭失败")
+        # 故障存证：网络弹窗正文往往在普通未命中日志的前 10 块之外，先落全量 OCR + 截图，
+        # 便于下次校准 network_lost 关键词/按钮。
+        self._dump_environment_blocker(info)
+        ok = self.dismiss_blocker(info)
+        print(f"[恢复] 检测到环境弹窗: {info.get('name')} @ {where or '未知'} -> "
+              f"{'已尝试关闭' if ok else '关闭失败'}")
+        raise RecoverRequired(info.get("id") or "environment",
+                              f"{info.get('name')} @ {where or '未知'} "
+                              f"({'已关闭' if ok else '未关闭'})")

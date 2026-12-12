@@ -11,6 +11,7 @@ import json
 
 from .._constants import NAV_ENTRIES_PATH, NAV_SCENES_PATH
 from ..ui_texts import alias_variants
+from ._stop import stop_guarded
 
 class _RegistryMixin:
     # ---- 公共导航注册表 (flows/common/entries.json) ----
@@ -146,6 +147,7 @@ class _RegistryMixin:
         print(f"[场景判断] 未知条件 op='{op}', 按 MISS")
         return False
 
+    @stop_guarded
     def judge_scene(self, name: str, img=None, min_score: float = 0.4,
                     quiet: bool = False) -> bool:
         """按 flows/common/scenes.json 注册表判定当前画面是否为指定场景(第三种判定)。

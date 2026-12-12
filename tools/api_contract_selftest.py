@@ -67,7 +67,7 @@ _EXERCISED: set[str] = set()
 # ---- ⚙ 面板 meta 契约(F06+W03): 键序/文案逐字节(与 _MODULE_SETTINGS×_CONFIG_KEYS 同源) ----
 DAILY_IDS = ["startup", "plant", "social", "energy", "claim", "daily", "idle"]
 MODULE_SETTINGS_KEYS = {
-    "startup": ["enable_switch", "target_tail"],
+    "startup": ["enable_switch", "target_tail", "app_package", "app_activity"],
     "social": ["enable_water", "enable_shine", "enable_mine", "enable_rabbit",
                "enable_pollin", "pollin_max"],
     "claim": ["claim_online", "claim_party", "claim_hb", "claim_fairyland"],
@@ -76,6 +76,8 @@ MODULE_SETTINGS_KEYS = {
 MODULE_SETTINGS_META = {  # key -> (label, desc) —— 中文文案逐字节契约
     "enable_switch": ("切换账号", "登录前自动切换到目标账号"),
     "target_tail": ("目标账号尾部", "匹配 abc****de 的末尾数字"),
+    "app_package": ("应用包名", "自动打开小花仙的包名; 留空=不自动启动(需手动开游戏)"),
+    "app_activity": ("启动 Activity(可选)", "留空用 Launcher Intent(monkey); 仅原生 Activity 需要"),
     "enable_water": ("摇钱树浇水", "家族活动 4.1.1 · 每日浇水 X/3(含生效复核: 点击被吞自动重试 1 次)"),
     "enable_shine": ("闪耀委托挑战", "家族活动 4.1.2 · 每日 10-21 时开放时段内执行"),
     "enable_mine": ("矿洞探险", "家族活动 4.1.3 · 每日礼包领取/次日「明日再来」跳过"),

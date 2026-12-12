@@ -11,8 +11,10 @@ import time
 
 from .._constants import BIAS_HARD_PX, BIAS_MAX_PX
 from .._geometry import Point
+from ._stop import stop_guarded
 
 class _GuardMixin:
+    @stop_guarded
     def click_text(self, keywords, img=None, fallback_rel=None, min_score=0.5, exact=False,
                    region_rel=None, exclude=None, no_fallback=False,
                    verify: bool = False, offset_rel=None) -> bool:

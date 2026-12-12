@@ -5495,3 +5495,113 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
 - **重启条件**：MuMu/ADB 不可用、接受前台占用、放宽注入红线、具备专用机/虚拟机，或 P0 关键项通过；
   详见 `experiments/pc_client/FINAL_REPORT.md` §6。
 
+---
+
+## 2026-12-07 · 全项目静态审查修复（review 20261207-221732）
+
+- **依据**：`debug/review/runs/20261207-221732/`（2 高 / 5 中 / 14 低）。
+- **已修（高/中）**：
+  - W4-001 发行包 `faa_webui.spec` 补 `data/ui_texts.json`；`env_check` 校验 4 个 data 文件；别名表读取失败打印 WARN。
+  - W5-001 账号尾号在 `click_account_tail` / `if_account_tail` / 失败详情 / 日志统一 `***`；`redact_text` 增加 `tail=/尾部=/账号尾` 形态。
+  - W1-001 `finish_action=close_client` 改读 `app_package`（原 `target_package` 不在 schema）。
+  - W2-003 运行中 `POST /api/connect` 返回 409；引擎 connect 串行化。
+  - W2-002 `fail_archives` 只保留最近 10 份。
+  - W4-003 HTTP health/origin 测试统一 tempdir 隔离（含 `HTTP_LOG_FILE`）。
+  - W4-002 补 H.NotifyIcon.Wpf 许可登记 + MIT 文本。
+- **已修（低/静态）**：W2-001 顶层非对象 JSON → 400；W3-001 删除被忽略的灰钮字段并修正注释；W4-005 `api_contract_selftest` startup 键序补 app_package/app_activity；W6-001 README/WPF 数字、W6-002 data 清单、W6-004 步骤类型注释同步。
+- **验证**：412 单测 OK（+10）；闸门 19/19 JSON、480 步/51 种/未知 0、语法 140/140。
+- **仍待处理**：W3-002/W3-003/W3-004、W1-003、W1-004、W1-002、W4-004、W6-003（needs-device 或需 dotnet/设计确认）。
+
+---
+
+## 2026-12-08 · 未修复 Bug 清单（承接 review 20261207-221732 + 新日志）
+
+| 编号 | 问题 | 待办/阻塞 |
+|---|---|---|
+| W1-002 | `community_like` 结果只打印，额度已满/真失败不区分 | 定语义后修 `_step_community_like` |
+| W1-003 | 别名展开可能改变点击落点 / 放宽 exact 语义 | 实机核对「一键收花」「获取骰子」 |
+| W1-004 | 社区点赞仍用 1280×720 绝对像素 | 实机跑非 1280×720 或显式限制 |
+| W3-002 | entries menu/home 路径无区域/无菜单已展开守卫 | 实机抓菜单展开态后补 |
+| W3-003 | 两条 more 路径 slide 方向依赖起始页态 | 实机跑两起始页 + OCR 漏读 |
+| W3-004 | `close_family` 无 `verify_pink`，乐园兜底可能误点 | 实机抓面板/收起菜单两态 |
+| W4-004 | WPF API 自测 26 端点，契约 34 | 需 dotnet + mock 策略 |
+| W6-003 | PROGRESS/config 跟踪与 ignore 规则并存 | 仓库策略确认（建议 PROGRESS 保留跟踪、maa_option 移出） |
+| NEW-01 | **停止请求不中断当前长步骤**：`fairyland_claim` 买种/关面板期间多次 `[stop]` 仍继续点击 | ✅ 2026-12-08 已修：`_stop.py` 模块化停止点 + 动作/观测原语 `@stop_guarded` + 可中断 sleep；见 CHANGELOG |
+| NEW-02 | **采粉上限修改不生效/未落盘**：本次运行读到 `pollin_max=""`，`data/config.json` 也是空 | ✅ 2026-12-08 已修：WebUI `change+blur+input 防抖` 三路保存 + 服务端落盘日志；浏览器实测落盘 7 后还原；见 CHANGELOG |
+
+### NEW-01/02 日志证据（`faa_log_20261207_235739.txt`）
+
+- 23:23:07 开跑；social 23:25:25–23:50:00；claim 23:51:16 起。
+- 23:26 左右 social 读到 `[好友采粉] 采粉上限=无上限`；`data/config.json` 的 `pollin_max` 为空，HTTP 日志只有 23:22:49 一次 `/api/set_config`（在开跑前）。
+- 23:57 左右 claim/乐园买种第 3/3 次期间出现 `[stop]`；随后仍继续奖励弹窗、关闭面板、菜单/花仙乐园点击，并出现多次重复 `[stop]`，直到 `[webui] 收到关闭服务请求` 才结束。
+- 结论：停止是协作式的，当前长 Python 步骤内部没有检查点；`pollin_max` 本次运行开始时就是空值，若修改发生在 social 运行中，WebUI 会锁定该模块设置（本次运行不生效）。
+
+### 2026-12-08 修复记录（NEW-01/02）
+
+- 停止改为模块化原语：`ocr_engine/engine/_stop.py`（`stop_point` / `@stop_guarded` / `stop_aware_iter` /
+  `stop_sleep`）。动作原语（click/swipe/back）、观测原语（locate/find_text/ocr_blocks/judge_scene）
+  全部统一守卫；`sleep` 步骤 0.2s 分片可中断；`run_module` 入口保留模块级检查点。
+  `StopRequested` 继承 BaseException，业务层 `except Exception` 不会吞掉。
+- 采粉上限保存：WebUI `change+blur` 统一提交，`pollin_max` 加 600ms `input` 防抖，面板重绘不丢值；
+  服务端 `pollin_max` 落 `[config] 采粉上限=...` 日志；HTTP 落盘/清空/非法值已有回归用例。
+- 验证：423 单测 OK；闸门全绿；临时后端起浏览器实测输入 7 → `data/config.json` 落盘 `"7"`，
+  测试后已还原为 `""`。
+
+---
+
+## 2026-12-08 · 兜底运行 / 断线恢复（离线部分已实现）
+
+背景：`faa_log_20261208_135657.txt` 社交采粉第 9 页出现「提示」弹窗（疑似网络断线），
+翻页模板分数从 1.000 跌到 0.435；当时无环境级恢复机制，用户手动停止。
+
+用户决策：预算 2/1/60s；不做手动停止续跑；只重启游戏客户端；普通业务失败不重启；不做 UI。
+
+已实现：
+
+- `ocr_engine/engine/_recover.py`：`RecoverRequired` + `RecoveryBudget`（单轮 2、单模块 1、间隔 ≥60s）。
+- `ocr_engine/engine/_progress.py`：任务级账本（原子写）；`run_daily` 入口覆盖旧账本，手动停止 `finish("stopped")`。
+- `data/blockers.json`：`network_lost`（`all=["提示"]` + 网络关键词 + `region_rel`，`severity=recover`）；
+  2026-12-09 实机校准正文/按钮并新增 `network_away`（标题漏读时按正文「暂离拉贝尔大陆/是否重新连接」兜底）；
+  通用「提示」关不掉 → `blocker_unclosable`。
+- 检查点：`social.water/shine/mine/rabbit/pollin`、`claim.online/party/hb/fairyland`、
+  `plant.harvest/flower`、`daily.scroll/hot_sale/baobao/like`。
+- `run_daily`：`RecoverRequired` → 清弹窗 → `flow_startup` 阶段修复（need_restart 才重启游戏）→
+  重跑模块（已完成任务自动跳过）；同一模块累计 2 次归位/导航失败 → `environment_stuck`；
+  停止优先；恢复失败终止本轮。
+- 接入点：`run_navigate`、`retry_loop`、`ensure_home`、`friend_pollin`、pollin 翻页/回列表失败。
+- 测试：`test_run_progress.py`(6) / `test_blockers_network.py`(12) / `test_checkpoint_resume.py`(6) /
+  `test_recover.py`(11)；全量 458 OK；闸门全绿（仅既有 dotnet 警告）。
+- 方案文档：`docs/RECOVERY_PLAN.md`。
+
+实机验证（2026-12-09）：
+
+- ✅ 断线弹窗采集（1920×1080）：标题「提示」(959,338)、正文「您已暂离拉贝尔大陆，是否重新连接？」(956,505)、
+  按钮「取消」(754,706)/「确定」(1164,705)。截图存于 `debug/network_lost_20261209.png`。
+- ✅ 第二变体（1280×720 引擎工作区）：标题「提示」(639,226)、正文「拉贝尔大陆有些繁忙，请重新登录看看哦。
+  反复登录不上请联系微信公众号…」、按钮「确定」(636,464)；已新增 `network_busy` 兜底。
+- ✅ 点击「确定」后去向：**回到登录页**。`_recover_game` 自动执行 `flow_startup`：
+  登录 → 点击进入游戏 → 签到中 → 点击签到/关奖励/关签到面板 → 户外 → `ensure_home`；
+  `_recover_game=True`（84.9s），最终 `stage=in_game`。该路径**无需重启游戏客户端**。
+- 剩余实机：`need_restart`（不可识别界面）重启路径、social 采粉中断后的检查点续跑、预算 2/2 耗尽、停止优先。
+
+---
+
+## 2026-12-11 · 两轮日志分析与归位失败兜底修复
+
+分析对象：`faa_log_20261209_193225.txt`（健康基线）与 `faa_log_20261211_182218.txt`（失败轮）。
+
+- 12-09：ok=7 / fail=0，39分31秒；15 个检查点全部完成；social 21分22秒、daily 7分10秒，无环境级异常。
+- 12-11：ok=1 / fail=6，48分44秒；social 采粉 22 次后收尾 `_home_ok=False`，`social.pollin` 未完成；
+  随后 energy/claim/daily/idle 被“归位失败短路”各 4~5 秒跳过；全程无 `[恢复]` 日志。
+- 根因：
+  1. pollin 内部 `ensure_home` 失败只置 `_home_recover_failed`，`run_module` 在下一个模块开头短路记 fail，
+     **没有转成 `RecoverRequired`**；
+  2. 画面停在花园/好友列表，`detect_startup_stage` 会判 `in_game`，轻量恢复无法真正清除卡死状态。
+- 修复：
+  - `run_daily` 新增 `_upgrade_home_recovery()`：模块结束后若 `_home_recover_failed=True`，
+    升级为 `RecoverRequired("home_unreachable")`，进入恢复预算流程；
+  - `_recover_game` 对 `home_unreachable` / `environment_stuck` **强制 `restart_app()`** 关闭并重启游戏客户端，
+    再跑 `flow_startup`；`network_lost` / `blocker_unclosable` 保持轻量路径；
+  - 恢复后重跑当前模块，检查点自动跳过已完成任务（12-11 场景会跳过 plant、social 家族活动等 6 项）。
+- 测试：新增 7 条（归位升级 3 + 强制重启 4）；全量 465 OK；闸门全绿（仅既有 dotnet 警告）。
+- 待实机：复现“采粉收尾卡在花园”并确认自动重启后继续 social.pollin；`need_restart` 独立演练；预算 2/2 与停止优先。

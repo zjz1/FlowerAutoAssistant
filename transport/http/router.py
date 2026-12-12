@@ -63,6 +63,11 @@ class RouterMixin:
                 if err is not None:
                     return self._send_json({"error": err}, 400)
             now = bool(eng.config.get("enable_switch", False))
+            # 2026-12-08: 采粉上限不进固定 3 行 [config] 键面(见 schema 注释), 单独落一行,
+            # 便于从运行日志确认「UI 是否真的保存了」。
+            if "pollin_max" in data:
+                v = str(eng.config.get("pollin_max", "") or "")
+                log_append(f"[config] 采粉上限={v if v else '无上限'}")
             for line in _config_log_lines(eng, now):
                 log_append(line)
             return self._send_json(_config_echo(eng, now, pre))

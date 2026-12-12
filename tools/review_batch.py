@@ -167,7 +167,7 @@ def _known_step_types() -> set[str]:
     与 check_project.known_step_types 同口径: 优先 import 引擎显式导出的
     ``ocr_engine.STEP_TYPES``（E02）; import 失败时回退源文本正则 —— 对根
     ocr_engine.py(CLI shim) + ocr_engine/ 包全部 .py 求并集（run_step 分派已随
-    拆包迁入 ocr_engine/engine/_flowexec.py）。输出集合与拆包前逐字节一致（42 种）。
+    拆包迁入 ocr_engine/engine/_flowexec.py）。输出集合与拆包前逐字节一致（51 种）。
     """
     try:
         if str(REPO) not in sys.path:

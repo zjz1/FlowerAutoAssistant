@@ -3,8 +3,11 @@
   "description": "阻断层/覆盖层注册表（1.0 #11）。每个条目描述一种会盖住正常 UI、导致点击落空或归位失败的覆盖层：match 命中即视为「当前画面被挡住」，dismiss 给出关闭策略。引擎在 close_dialog 无常规关闭按钮时、ensure_home 每轮开始时查本表；新增弹窗只加数据，不改引擎代码。",
   "schema": {
     "match.any": "任一关键字在屏即命中（子串匹配）",
+    "match.all": "可选的“全部命中”条件：列出的关键字必须都出现在屏上",
     "match.exact": "true 时要求块文本与关键字完全相等（防止通用词误命中）",
     "match.exclude": "块文本含任一排除词时不计命中",
+    "match.region_rel": "可选 [x1,y1,x2,y2]（0~1），只在这些块里匹配，降低背景误判",
+    "severity": "info=普通覆盖层（只关闭）；recover=环境级故障（关闭失败/仍复现时由编排层恢复）",
     "dismiss.strategy": "reward_dialog | click_text | close_dialog",
     "dismiss.keywords": "reward_dialog 的识别词（缺省用 match.any）",
     "dismiss.text": "click_text 策略要点的按钮文字列表",
@@ -56,6 +59,56 @@
         "tries": 2
       },
       "note": "仅点掉「有需要更新的内容…确定」提示；下载等待仍由 flow_startup 的 wait_update_done 原语负责（600s 上限）。"
+    },
+    {
+      "id": "network_lost",
+      "name": "网络断开提示",
+      "severity": "recover",
+      "match": {
+        "all": ["提示"],
+        "any": ["暂离", "网络连接", "网络断开", "连接断开", "连接失败",
+                "重新连接", "重新登录", "服务器连接", "网络异常", "断线"],
+        "region_rel": [0.15, 0.08, 0.85, 0.95]
+      },
+      "dismiss": {
+        "strategy": "click_text",
+        "text": ["确定", "重试", "重新连接", "重新登录"],
+        "region_rel": [0.2, 0.55, 0.8, 0.75],
+        "tries": 2
+      },
+      "note": "2026-12-09 实机 1920×1080 校准：标题『提示』(959,338)、正文『您已暂离拉贝尔大陆，是否重新连接？』(956,505)、按钮『取消』(754,706)/『确定』(1164,705)。只点『确定』重连，不点『取消』；dismiss 区域收窄到按钮行(0.55~0.75)。关闭失败/仍复现时由 run_daily 升级为重启游戏客户端并续跑模块。"
+    },
+    {
+      "id": "network_away",
+      "name": "暂离重连提示（标题漏读兜底）",
+      "severity": "recover",
+      "match": {
+        "any": ["暂离拉贝尔大陆", "是否重新连接"],
+        "region_rel": [0.15, 0.08, 0.85, 0.95]
+      },
+      "dismiss": {
+        "strategy": "click_text",
+        "text": ["确定", "重试", "重新连接", "重新登录"],
+        "region_rel": [0.2, 0.55, 0.8, 0.75],
+        "tries": 2
+      },
+      "note": "与 network_lost 同一弹窗：若标题『提示』因低分漏读，仅凭正文『您已暂离拉贝尔大陆，是否重新连接？』也能命中（该句为强特征，无标题也足够）。"
+    },
+    {
+      "id": "network_busy",
+      "name": "服务器繁忙/请重新登录提示",
+      "severity": "recover",
+      "match": {
+        "any": ["拉贝尔大陆有些繁", "请重新登录看看", "反复登录不上"],
+        "region_rel": [0.15, 0.08, 0.85, 0.95]
+      },
+      "dismiss": {
+        "strategy": "click_text",
+        "text": ["确定", "重试", "重新连接", "重新登录"],
+        "region_rel": [0.2, 0.55, 0.8, 0.75],
+        "tries": 2
+      },
+      "note": "2026-12-09 实机第二变体（1280×720 引擎工作区）：标题『提示』(639,226)、正文『拉贝尔大陆有些繁忙，请重新登录看看哦。反复登录不上请联系微信公众号…』、按钮『确定』(636,464)。点确定后回到登录页，由 flow_startup 自动登录/签到/归位。"
     },
     {
       "id": "notice_prompt",

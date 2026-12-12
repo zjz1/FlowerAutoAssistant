@@ -45,9 +45,13 @@ class HandlerBase(BaseHTTPRequestHandler):
         except Exception:
             return {}
         try:
-            return json.loads(raw.decode("utf-8"))
+            data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as e:
             raise MalformedBodyError(f"请求体不是合法 JSON: {e}") from e
+        if not isinstance(data, dict):
+            # W2-001: 合法 JSON 但顶层不是对象时，端点会 .get 触发 500；统一回 400。
+            raise MalformedBodyError("请求体必须是 JSON 对象")
+        return data
 
     def _sse_send(self, event: str, data) -> bool:
         """发送一条 SSE 事件并逐事件 flush。连接断开(客户端关页/网络中断)返回 False,

@@ -4,8 +4,26 @@
 
 ## Unreleased
 
+### Fixed
+
+- 归位失败兜底升级（2026-12-11，依据 12-09 / 12-11 两轮运行日志）：
+  - `run_daily` 在模块结束后检查 `_home_recover_failed`，升级为 `RecoverRequired("home_unreachable")`，不再直接记 fail 并短路后续模块；
+  - `_recover_game` 对 `home_unreachable` / `environment_stuck` 强制 `restart_app()` 关闭并重启游戏客户端，再跑 `flow_startup`；`network_lost` / `blocker_unclosable` 保持“关弹窗→复核场景”的轻量路径；
+  - 修复 12-11 日志中 social 采粉收尾卡在花园/好友列表后，energy/claim/daily/idle 被全部短路、且未触发重启的问题；
+  - 新增 7 条测试；单测 458→465；闸门全绿。
+
 ### Added
 
+- 兜底运行 / 断线恢复（2026-12-08 离线部分 + 2026-12-09 实机弹窗校准）：
+  - 新增 `ocr_engine/engine/_recover.py`：`RecoverRequired` + `RecoveryBudget`（单轮 2 次、单模块 1 次、间隔 ≥60s）。
+  - 新增 `ocr_engine/engine/_progress.py`：任务级进度账本 `data/run_progress.json`（原子写；仅本轮自动恢复使用，不提供跨轮“继续未完成”）。
+  - `data/blockers.json` 新增 `network_lost`（标题「提示」+ 网络关键词 + 弹窗区域限定，`severity=recover`）；2026-12-09 实机 1920×1080 校准：正文「您已暂离拉贝尔大陆，是否重新连接？」、按钮「取消」「确定」，**只点「确定」重连**；新增 `network_away`（标题漏读）与 `network_busy`（「拉贝尔大陆有些繁忙/请重新登录」变体）兜底。普通「提示」关不掉升级为 `blocker_unclosable`。
+  - **实机恢复验证（2026-12-09）**：断线弹窗点击「确定」→ 回到登录页；`_recover_game` 自动跑 `flow_startup` 登录链（登录 → 点击进入游戏 → 签到 → 归位），`_recover_game=True`（84.9s），最终 `stage=in_game`；该路径无需重启游戏客户端。
+  - 命中环境弹窗时自动落全量 OCR + 截图（`dump_full_frame`），便于后续校准。
+  - social / claim / plant / daily 的任务分支与手账首轮 `claim_scroll` 增加 `checkpoint`；恢复后重跑模块时自动跳过已完成任务（例：社交已采粉则跳过采粉，未完成家族任务照常执行）。
+  - `run_daily` 恢复编排：清理环境弹窗 → 运行 `flow_startup` 阶段修复（仅 `need_restart` 时关闭并重启游戏客户端）→ 重跑当前模块；普通业务失败不触发重启；停止优先；同一模块累计 2 次归位/导航失败升级 `environment_stuck`。
+  - 只重启游戏客户端，不重启模拟器；不做恢复/未完成 UI。
+  - 新增 `tests/test_run_progress.py`、`tests/test_blockers_network.py`、`tests/test_checkpoint_resume.py`、`tests/test_recover.py`；单测 423→458；闸门全绿。
 - 好友采粉上限（2026-12-03）：社交任务 ⚙ 新增「采粉上限」（`pollin_max`，文本，**留空=无上限**）。
   按**密友+好友合计成功采粉次数**计，达到上限立即停止采粉（不翻页、不做底行补救），由现有
   `ensure_home` 收尾后交回流程进入下一步；空/非法/0 一律按无上限处理。`set_config` 校验
@@ -63,6 +81,25 @@
 
 ### Fixed
 
+- 停止与采粉上限保存修复（2026-12-08）：
+  - **模块化停止（NEW-01）**：新增 `ocr_engine/engine/_stop.py`，统一提供 `stop_point` / `@stop_guarded` /
+    `stop_aware_iter` / `stop_sleep`。所有动作/观测原语（`click_abs`、`click_rel`、`swipe_rel`、`back`、
+    `click_text`、`click_template`、`locate`、`find_text`、`ocr_blocks`、`judge_scene`）统一挂
+    `@stop_guarded`，流程 `sleep` 步骤改为 0.2s 分片可中断；停止请求置位后下一次原语调用即抛
+    `StopRequested`（BaseException，穿透 `except Exception`），不再依赖各业务模块逐处特化判断。
+    新增 `tests/test_stop_modular.py`（10 例）。
+  - **采粉上限保存（NEW-02）**：WebUI ⚙ 设置保存由单一 `change` 改为 `change + blur` 统一提交，
+    `pollin_max` 额外增加 600ms `input` 防抖，面板被状态轮询重绘也不会丢输入；同值事件不重复 POST。
+    `POST /api/set_config` 对 `pollin_max` 单独落 `[config] 采粉上限=N/无上限` 运行日志行。
+    `tests/test_config_write_concurrency.py` 新增 HTTP 保存落盘/清空/非法值回归用例。
+  - 实测（临时后端 + 浏览器）：社交 ⚙ 输入 7 后无需失焦即保存，日志出现 `[config] 采粉上限=7`，
+    `data/config.json` 落盘为 `"7"`；测试后已还原为空。
+  - 单测 412→423；闸门全绿。
+- 全项目静态审查修复（2026-12-07，review 20261207-221732）：
+  - 高：发行包 `faa_webui.spec` 补 `data/ui_texts.json`（W4-001）；账号尾号在日志/失败详情/诊断包统一 `***`（W5-001）。
+  - 中：`finish_action=close_client` 改读 `app_package`（W1-001）；运行中 `/api/connect` 返回 409 + 引擎 connect 串行化（W2-003）；`fail_archives` 保留最近 10 份（W2-002）；HTTP health/origin 测试统一 tempdir 隔离（W4-003）；补 H.NotifyIcon.Wpf 许可登记与 MIT 文本（W4-002）。
+  - 低：顶层非对象 JSON → 400（W2-001）；删除被忽略的灰钮字段并修正注释（W3-001）；`api_contract_selftest` startup 补 app_package/app_activity 键序（W4-005）；README/WPF 数字与 RELEASE_SCAN data 清单、步骤类型注释同步（W6-001/W6-002/W6-004）。
+  - 测试 402→412（+10）；闸门 19/19 JSON、480 步/51 种、语法 140/140。
 - CI 修复（2026-12-07）：`data/ui_texts.json` 被 `.gitignore` 的 `data/*` 排除、未入仓；本地有文件所以测试全绿，CI 干净检出后别名表为空，gate 报 `data/ui_texts.json 不存在`，单测 `7 failures + 1 error`（`_Fake` 缺 `_frame_sig` 是别名 MISS 后的连带路径）。已加入白名单 `!data/ui_texts.json` 并入仓；测试桩补 `_frame_sig=None`。
 - 12-04 运行日志修复（2026-12-04）：
   - **「菜单」字形漂移**：家园顶栏「菜单」在低分帧被 OCR 读成「莱单」(坐标不变 69,59)，导致 `花灵派对`/`闪耀变身` nav 链第一步 MISS、claim 与 idle 各报 2 项软失败。nav 链与 `fairyland` 入口候选统一为 `["菜单","莱单"]`，`scenes.json` 家园界面判据同步加入「莱单」。

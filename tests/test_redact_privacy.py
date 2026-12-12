@@ -69,6 +69,13 @@ class RedactSyntheticFixtureTests(unittest.TestCase):
         self.assertEqual(redact_text("账号 abc****de"), "账号 ***")
         self.assertEqual(redact_text("账号 ab12****9z"), "账号 ***")
 
+    def test_account_tail_forms(self):
+        """W5-001: 纯数字尾号在日志/失败详情里也必须掩码。"""
+        for s in ("tail=61", "尾部=61", "账号尾61", "tail: 61"):
+            out = redact_text(s)
+            self.assertNotIn("61", out)
+            self.assertIn("***", out)
+
     def test_json_double_quoted_key(self):
         """任务书注明修复前未脱敏：{"api_key": "..."}。"""
         out = redact_text('{"api_key": "sk-live-abc123", "name": "x"}')

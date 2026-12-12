@@ -120,6 +120,7 @@
         { "_note": "===== 功能3: 收获花朵(已开发; 2026-11-20 起排在种植之前, 先腾出槽位) =====" },
         { "type": "if_config",
           "key": "plant_harvest",
+          "checkpoint": "plant.harvest",
           "value": true,
           "default": false,
           "then": [
@@ -131,6 +132,7 @@
         { "_note": "===== 功能1: 种植花朵(2026-11-20: 预设/数量 1~360/auto/缺种购买) =====" },
         { "type": "if_config",
           "key": "plant_flower",
+          "checkpoint": "plant.flower",
           "value": true,
           "default": false,
           "then": [

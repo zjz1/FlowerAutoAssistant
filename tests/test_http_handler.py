@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import webui
-from app import engine_service, failcache_service, log_service
+from app import engine_service, failcache_service, log_service, run_service
 from ocr_engine.engine import _config as engine_config
 from transport.http.base import HandlerBase
 from transport.http.device import DeviceRoutes
@@ -46,7 +46,28 @@ class HttpHandlerTests(unittest.TestCase):
             self.assertTrue(hasattr(Handler, name), name)
 
 
-class HttpHealthContractTests(unittest.TestCase):
+class _HttpTempDirIsolation:
+    """W4-003: HTTP 测试统一把 config/日志重定向到临时目录，不污染真实 data/。"""
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        self._config_patcher = mock.patch.object(
+            engine_config, "CONFIG_PATH", Path(self._td.name) / "config.json")
+        self._config_patcher.start()
+        self.addCleanup(self._config_patcher.stop)
+        self._old_log = (log_service.LOG_FILE, log_service.HTTP_LOG_FILE)
+        log_service.LOG_FILE = Path(self._td.name) / "runtime.txt"
+        log_service.HTTP_LOG_FILE = Path(self._td.name) / "http.txt"
+        self.addCleanup(self._restore_log)
+        log_service.reset_history()
+        self.addCleanup(log_service.reset_history)
+
+    def _restore_log(self):
+        log_service.LOG_FILE, log_service.HTTP_LOG_FILE = self._old_log
+
+
+class HttpHealthContractTests(_HttpTempDirIsolation, unittest.TestCase):
     """Stage 4：/api/health、/api/ready 的字段与“不创建引擎”约束。"""
 
     @classmethod
@@ -250,7 +271,7 @@ class HttpHealthContractTests(unittest.TestCase):
             failcache_service.invalidate_stat()
 
 
-class HttpOriginWhitelistTests(unittest.TestCase):
+class HttpOriginWhitelistTests(_HttpTempDirIsolation, unittest.TestCase):
     """1.0 #19: POST 的 Origin 白名单（本机 UI 正常，外部来源 403）。"""
 
     @classmethod
@@ -288,6 +309,13 @@ class HttpOriginWhitelistTests(unittest.TestCase):
                        f"http://[::1]:{self.port}"):
             code, _ = self._post("/api/set_config", {}, origin)
             self.assertEqual(code, 200, origin)
+
+    @mock.patch.object(run_service, "running", return_value=True)
+    def test_connect_rejected_while_running(self, _running):
+        """W2-003: 运行中重连会覆盖控制器，路由层必须 409。"""
+        status, body = self._post("/api/connect", {})
+        self.assertEqual(status, 409)
+        self.assertIn("运行中", body.get("error", ""))
 
     def test_external_origins_rejected(self):
         for origin in ("http://evil.example", "https://127.0.0.1:8765",
@@ -367,6 +395,13 @@ class HttpP3BoundaryTests(unittest.TestCase):
         status, body = self._raw_post("/api/set_mode", b'{"mode": ')
         self.assertEqual(status, 400, body)
         self.assertIn("error", body)
+
+    def test_top_level_non_object_returns_400(self):
+        """W2-001: 合法 JSON 但顶层不是对象时，端点不能再 .get 出 500。"""
+        for raw in (b"[]", b'"x"', b"123"):
+            status, body = self._raw_post("/api/set_config", raw, "application/json")
+            self.assertEqual(status, 400, body)
+            self.assertIn("JSON 对象", body.get("error", ""))
 
     def test_non_utf8_body_returns_400(self):
         status, body = self._raw_post("/api/set_config", b"\xff\xfe\x00bad-bytes")

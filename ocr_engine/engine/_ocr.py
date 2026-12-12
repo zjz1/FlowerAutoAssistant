@@ -15,6 +15,7 @@ import numpy as np
 from .._constants import SPLIT_CACHE_MAX
 from .._geometry import Point
 from .._stat import _stat_add
+from ._stop import stop_guarded
 from ocr_ui import get_engine, get_engine_mixed, get_engine_region, ocr_image
 
 class _OcrMixin:
@@ -388,6 +389,7 @@ class _OcrMixin:
         b, sb = self._ocr_frame(img, need_split=need_refine)
         return b, sb, False
 
+    @stop_guarded
     def ocr_blocks(self, img=None, region_rel=None) -> list[dict]:
         """读取一帧的全部 OCR 文本块(全图坐标, dict: text/score/center/box)。
 

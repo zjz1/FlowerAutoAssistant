@@ -40,6 +40,9 @@ git grep -n -I -E 'C:\\Users|E:\\my_project|/home/|api[_-]?key|password|secret|B
 
 - `data/close_buttons.json`（手工维护的关闭按钮注册表）
 - `data/config.example.json`（示例配置）
+- `data/blockers.json`（阻断层/弹窗规则）
+- `data/plant_presets.json`（种子库）
+- `data/ui_texts.json`（公共文案别名表）
 
 未跟踪/不入仓：
 
