@@ -68,9 +68,17 @@ def run_checks(deep: bool = False) -> list[dict]:
     out.append(_entry("ENV-PY", "ok" if py_ok else "fail",
                       "打包后端(frozen)" if frozen else sys.version.split()[0]))
 
-    # 3) 资源目录
-    missing = [str(p.relative_to(ROOT)) for p in
-               (ROOT / "flows", ROOT / "resource" / "template", ROOT / "data") if not p.is_dir()]
+    # 3) 资源目录/关键数据文件
+    required = [
+        ROOT / "flows",
+        ROOT / "resource" / "template",
+        ROOT / "data",
+        ROOT / "data" / "ui_texts.json",
+        ROOT / "data" / "close_buttons.json",
+        ROOT / "data" / "blockers.json",
+        ROOT / "data" / "plant_presets.json",
+    ]
+    missing = [str(p.relative_to(ROOT)) for p in required if not p.exists()]
     out.append(_entry("ENV-PATH", "fail" if missing else "ok",
                       f"缺失: {missing}" if missing else f"程序根目录 {ROOT}"))
 

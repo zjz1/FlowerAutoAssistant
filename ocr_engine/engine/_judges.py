@@ -337,20 +337,20 @@ class _JudgeMixin:
                 best = b
                 break
         if best is None:
-            print(f"[账号尾部] 未找到尾部={tail} 的账号条目")
-            report_failure(self._module, f"切换账号: 账号列表中未找到尾部={tail} 的账号条目"
-                                        f"(账号列表可能未展开或已改版)")
+            print("[账号尾部] 未找到尾部=*** 的账号条目")
+            report_failure(self._module, "切换账号: 账号列表中未找到尾部=*** 的账号条目"
+                                        "(账号列表可能未展开或已改版)")
             return False
         cx, cy = best["center"]
         pt = Point(cx, cy, self.screen_w, self.screen_h)
-        print(f"[账号尾部] {best['text']} 尾部={tail} -> {cx},{cy}")
+        print(f"[账号尾部] {best['text']} 尾部=*** -> {cx},{cy}")
         self.click_abs(cx, cy)
         # 知识库键名不含真实账号文本: 按账号列表中的行序编号(每行坐标不同, 仍需分别缓存)
         rows = sorted([b for b in blocks if "****" in b.get("text", "")],
                       key=lambda b: b["center"][1])
         idx = next((i for i, b in enumerate(rows) if b is best), 0) + 1
         self._log_click(f"账号条目#{idx}", [], pt, "account_tail")
-        for kw in (best["text"], f"账号尾{tail}"):
+        for kw in (best["text"], "账号尾***"):
             self.last_rel[kw] = pt.rel
         return True
 

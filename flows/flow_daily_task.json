@@ -66,6 +66,7 @@
                 "恭喜获得"
             ],
             "row_pair": true,
+            "checkpoint": "daily.scroll",
             "label": "daily_tasks",
             "save": "daily_tasks",
             "stop_claim_after_first": true,
@@ -88,6 +89,7 @@
         {
             "type": "if_config",
             "key": "enable_hot_sale",
+            "checkpoint": "daily.hot_sale",
             "value": true,
             "then": [
                 {
@@ -165,6 +167,7 @@
         {
             "type": "if_config",
             "key": "enable_baobao",
+            "checkpoint": "daily.baobao",
             "value": true,
             "then": [
                 {
@@ -1172,6 +1175,7 @@
         {
             "type": "if_config",
             "key": "enable_like",
+            "checkpoint": "daily.like",
             "value": true,
             "then": [
                 {

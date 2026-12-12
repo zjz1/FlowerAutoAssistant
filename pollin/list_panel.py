@@ -312,6 +312,10 @@ def goto_page(eng: EnginePort, n, tries=3):
             return True
     _dismiss_jump_dialog(eng)
     print(f"  [翻页] 重试 {tries} 次仍未到第 {n} 页")
+    # 2026-12-08: 网络断线弹窗会盖住「跳」按钮并让模板分数骤降；翻页全灭时先升级环境恢复。
+    guard = getattr(eng, "guard_recover_blockers", None)
+    if callable(guard):
+        guard("好友列表翻页")
     return False
 
 

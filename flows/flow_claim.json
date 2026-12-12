@@ -20,6 +20,7 @@
         {
             "type": "if_config",
             "key": "claim_online",
+            "checkpoint": "claim.online",
             "value": true,
             "default": true,
             "then": [
@@ -207,6 +208,7 @@
         {
             "type": "if_config",
             "key": "claim_party",
+            "checkpoint": "claim.party",
             "value": true,
             "default": true,
             "then": [
@@ -329,9 +331,7 @@
                                         }
                                     ],
                                     "else": [],
-                                    "_note": "2026-12-02 实机: 灰底按钮中央有彩色图标, 平均 S 会到 60; 改用局部 220x90 内 S<=40 且面积>=400 的连通域判灰。灰钮时点击+奖励弹窗检查整段跳过。",
-                                    "s_gray_max": 40,
-                                    "gray_area_min": 400
+                                    "_note": "2026-12-02 实机: 灰底按钮中央有彩色图标, 平均 S 会到 60; 现由 button_enabled 按按钮左右侧条带饱和度中位数判灰。灰钮时点击+奖励弹窗检查整段跳过。"
                                 }
                             ]
                         }
@@ -416,6 +416,7 @@
         {
             "type": "if_config",
             "key": "claim_hb",
+            "checkpoint": "claim.hb",
             "value": true,
             "then": [
                 {
@@ -968,6 +969,7 @@
         {
             "type": "if_config",
             "key": "claim_fairyland",
+            "checkpoint": "claim.fairyland",
             "value": true,
             "default": true,
             "then": [

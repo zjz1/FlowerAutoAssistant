@@ -92,6 +92,30 @@ class RestartAppTests(unittest.TestCase):
         self.assertEqual(eng.target_package(), "com.example.game")
 
 
+class FinishActionTests(unittest.TestCase):
+    """W1-001: close_client 必须读 schema 里的 app_package，而不是不存在的 target_package。"""
+
+    def _eng(self, cfg):
+        eng = _StageFake(texts=[])
+        eng.config = cfg
+        eng.adb_path = "adb"
+        eng.address = "127.0.0.1:16384"
+        eng._ctrl = None
+        return eng
+
+    @mock.patch("subprocess.run")
+    def test_close_client_uses_app_package(self, run):
+        run.return_value = mock.Mock(returncode=0, stderr=b"")
+        self._eng({"app_package": "com.example.game"})._finish_action("close_client")
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[-3:], ["am", "force-stop", "com.example.game"])
+
+    @mock.patch("subprocess.run")
+    def test_close_client_without_app_package_skips(self, run):
+        self._eng({})._finish_action("close_client")
+        run.assert_not_called()
+
+
 class StartupFlowShapeTests(unittest.TestCase):
     def test_flow_has_stage_gates_and_no_launch_app(self):
         import json

@@ -26,6 +26,9 @@ _EXE_PATH = re.compile(r"[A-Za-z]:\\[^\r\n\"'<>|]*?\.(?:exe|dll)", re.IGNORECASE
 _EMU_HINT = re.compile(r"(?:MuMu|Netease|nx_main|adb\.exe)", re.IGNORECASE)
 # P4: 账号掩码头尾不限于纯数字（target_tail meta 即 abc****de 形态）；沿用 \b 防误伤词中。
 _ACCOUNT = re.compile(r"\b[A-Za-z0-9]{2,4}\*{3,5}[A-Za-z0-9]{1,3}\b")
+# W5-001: 纯数字账号尾号（日志/失败详情里的 tail=61、尾部=61、账号尾61）。
+# 只认账号语义键，避免把普通 target=数字 一并吞掉。
+_TAIL = re.compile(r"(?i)\b(tail|尾部|账号尾)\s*[=:：]?\s*\d{1,6}")
 # P4: 密钥键值 —— 值允许引号包裹与可选 Bearer 前缀（"Authorization: Bearer xx"、
 # "token: 'x-1'"、"api_key: \"xx\""）；键族与 _SECRET_KEY 保持同一清单。
 _SECRET = re.compile(
@@ -67,6 +70,7 @@ def redact_text(text: str, adb_path: str | None = None) -> str:
     out = _USER_PATH_FWD.sub("%USERPROFILE%", out)
     out = _EXE_PATH.sub(_mask_exe_path, out)
     out = _ACCOUNT.sub("***", out)
+    out = _TAIL.sub(r"\1=***", out)
     out = _SECRET_JSON.sub(r'"\1": "***"', out)
     out = _SECRET_JSON_SQ.sub(r"'\1': '***'", out)
     out = _SECRET.sub(r"\1=***", out)

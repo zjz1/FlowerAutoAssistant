@@ -12,7 +12,8 @@ import re
 import time
 
 from .._exceptions import BranchAborted, FlowFailed
-from .._failures import report_failure
+from .._failures import get_failures, report_failure
+from ._stop import stop_sleep
 
 
 class _StepHandlersMixin:
@@ -141,17 +142,20 @@ class _StepHandlersMixin:
             tail = self.resolve(self.config.get("target_tail", ""))
         ok = self.click_account_tail(str(tail), region_rel=step.get("region_rel"),
                                      min_score=step.get("min_score", 0.4))
-        print(f"{pad}[click_account_tail] tail={tail} -> {'ok' if ok else 'fail'}")
+        tail_disp = "***" if str(tail).strip() else "(空)"
+        print(f"{pad}[click_account_tail] tail={tail_disp} -> {'ok' if ok else 'fail'}")
         if not ok and step.get("abort_on_fail"):
             # 点不到目标账号就不许继续去点「登录」——否则会沿用当前(非目标)账号登录,
             # 之后整轮任务都跑在错误账号上。宁可当天不跑(用户 2026-10-03 决策)。
             raise FlowFailed(step.get("abort_reason")
-                             or f"切换账号: 未找到尾部={tail} 的账号条目, 按 abort_on_fail 中止本模块")
+                             or "切换账号: 未找到尾部=*** 的账号条目, 按 abort_on_fail 中止本模块")
         time.sleep(step.get("delay", 0.5))
 
     # E06: 原 run_step `elif s_type == "sleep"` 分支体原文(快照行 3663-3663)
     def _step_sleep(self, step, kws, pad, indent):
-        time.sleep(step.get("seconds", 1.0))
+        # 2026-12-08: 改为可中断 sleep —— 停止请求置位后最迟 0.2s 抛出 StopRequested,
+        # 不再被流程里秒级/十秒级 sleep 拖住。
+        stop_sleep(float(step.get("seconds", 1.0) or 0.0), where="sleep 步骤")
 
     # E06: 原 run_step `elif s_type == "click_rel"` 分支体原文(快照行 3665-3667)
     def _step_click_rel(self, step, kws, pad, indent):
@@ -175,7 +179,22 @@ class _StepHandlersMixin:
 
     # E06: 原 run_step `elif s_type == "claim_scroll"` 分支体原文(快照行 3681-3681)
     def _step_claim_scroll(self, step, kws, pad, indent):
+        # 2026-12-08: 任务级检查点 —— 本轮已完成的栏目整段跳过；执行后按新增失败数标记。
+        ck = step.get("checkpoint")
+        prog = getattr(self, "_progress", None)
+        if ck and prog is not None and prog.task_done(ck):
+            print(f"{pad}[续跑] 跳过已完成任务: {ck}")
+            return
+        _, seq0 = get_failures(0)
         self._claim_scroll(step)
+        if ck and prog is not None:
+            items, _ = get_failures(seq0)
+            if items:
+                prog.mark_task(ck, "failed", items[-1].get("detail", ""))
+                print(f"{pad}[检查点] {ck} 未完成(新增失败 {len(items)} 项)")
+            else:
+                prog.mark_task(ck, "done")
+                print(f"{pad}[检查点] {ck} 完成")
 
     # E06: 原 run_step `elif s_type == "reward_dialog"` 分支体原文(快照行 3684-3684)
     def _step_reward_dialog(self, step, kws, pad, indent):
@@ -268,7 +287,7 @@ class _StepHandlersMixin:
                 cur = m.group(1)
                 break
         hit = bool(tail) and cur == tail
-        print(f"{pad}[if_account_tail] 当前账号尾部={cur} 目标={tail} -> {'HIT' if hit else 'MISS'}")
+        print(f"{pad}[if_account_tail] 当前账号尾部=*** 目标=*** -> {'HIT' if hit else 'MISS'}")
         branch = step.get("then") if hit else step.get("else")
         if branch:
             self.run_steps(branch, indent=indent + 1)
@@ -327,10 +346,29 @@ class _StepHandlersMixin:
 
     # E06: 原 run_step `elif s_type == "if_config"` 分支体原文(快照行 3830-3833)
     def _step_if_config(self, step, kws, pad, indent):
+        # 2026-12-08: 任务级检查点 —— 本轮已完成的子任务整段跳过；执行后按新增失败数标记。
+        # 配置关闭（hit=False）不标 done：用户中途打开配置后仍应执行。
+        ck = step.get("checkpoint")
+        prog = getattr(self, "_progress", None)
+        if ck and prog is not None and prog.task_done(ck):
+            print(f"{pad}[续跑] 跳过已完成任务: {ck}")
+            return
         hit = self.eval_config(step)
         branch = step.get("then") if hit else step.get("else")
         if branch:
+            _, seq0 = get_failures(0)
             self.run_steps(branch, indent=indent + 1)
+            if ck and prog is not None and hit:
+                items, _ = get_failures(seq0)
+                if items:
+                    prog.mark_task(ck, "failed", items[-1].get("detail", ""))
+                    print(f"{pad}[检查点] {ck} 未完成(新增失败 {len(items)} 项)")
+                else:
+                    prog.mark_task(ck, "done")
+                    print(f"{pad}[检查点] {ck} 完成")
+        elif ck and prog is not None and hit:
+            # 空分支的任务视为已处理（如占位任务），避免续跑时反复进入
+            prog.mark_task(ck, "done")
 
     # E06: 原 run_step `elif s_type == "if_time"` 分支体原文(快照行 3838-3846)
     def _step_if_time(self, step, kws, pad, indent):
@@ -436,9 +474,13 @@ class _StepHandlersMixin:
                 #  显式传 fail_do 不受影响, 4 处无 fail_do + 5 处 navigate 明细见 evidence/batch-11。)
                 self.close_dialog(only_types=["anchor_color"])
                 time.sleep(step.get("delay", 1.0))
-        if not hit and step.get("report_fail", True):
-            # 跑满轮数仍无任何带 mark 的真实命中 = 该功能的进入/触发失败(如实上报, 供失败弹窗)
-            report_failure(self._module, f"retry_loop 跑满 {rounds} 轮仍未命中目标步骤")
+        if not hit:
+            if step.get("report_fail", True):
+                # 跑满轮数仍无任何带 mark 的真实命中 = 该功能的进入/触发失败(如实上报, 供失败弹窗)
+                report_failure(self._module, f"retry_loop 跑满 {rounds} 轮仍未命中目标步骤")
+            # 2026-12-08: 网络断线/服务器弹窗会吞点击并让模板整体降分 —— 先升级环境恢复，
+            # 未命中环境弹窗时行为与旧版一致。
+            self.guard_recover_blockers("retry_loop")
 
     # E06: 原 run_step `elif s_type == "navigate"` 分支体原文(快照行 3939-3939)
     def _step_navigate(self, step, kws, pad, indent):
@@ -451,6 +493,8 @@ class _StepHandlersMixin:
         print(f"{pad}[friend_pollin] 结果 {res}")
         if isinstance(res, dict) and any(v is None for v in res.values()):
             report_failure(self._module, f"好友采粉: 有类别未跑通(打开好友列表失败) 结果={res}")
+            # 2026-12-08: 采粉失败可能是断线弹窗遮挡导致 —— 再检查环境级弹窗。
+            self.guard_recover_blockers("friend_pollin")
         time.sleep(step.get("delay", 1.0))
 
     # E06: 原 run_step `elif s_type == "ensure_menu"` 分支体原文(快照行 3953-3955)
@@ -466,6 +510,10 @@ class _StepHandlersMixin:
         print(f"{pad}[ensure_home] 归位到自己家园 -> {'ok' if ok else 'fail'}")
         if not ok:
             report_failure(self._module, "ensure_home 未确认回到自己家园主界面(已如实报出, 不假装成功)")
+            # 2026-12-08: 归位失败先排查环境级弹窗（断线/服务器），再累计环境失败计数；
+            # 同一模块累计 2 次归位/导航失败会在 _note_env_failure 内升级为 RecoverRequired。
+            self.guard_recover_blockers("ensure_home")
+            self._note_env_failure("ensure_home")
         time.sleep(step.get("delay", 0.5))
 
     # E06: 原 run_step `elif s_type == "community_like"` 分支体原文(快照行 3970-3973)

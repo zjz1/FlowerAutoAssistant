@@ -7,7 +7,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `FAA.WpfGui/` | WPF 客户端 **53 个源文件**（.NET 8，csproj v0.5.0） |
+| `FAA.WpfGui/` | WPF 客户端 **58 个源文件**（.NET 8，csproj v0.5.0） |
 | `FAA.WpfGui.Tests/` | xunit 测试工程 **6 个文件**（65 个用例） |
 | `dist/` | 自包含发布产物（`FAA.WpfGui.exe` 154MB + 6 个原生 DLL） |
 | `start_faa_native.bat` | 从仓库根启动 `native\dist\FAA.WpfGui.exe` |
@@ -29,7 +29,7 @@
 - 2026-11-16 真实 MuMu 完整链路：`--api-base http://127.0.0.1:8766` 连接 → 勾选 5 模块开始一轮 → SSE 日志实时刷新 → `ok=5 / fail=0` → 回到空闲。连接徽章按 `--api-base` 显示实际端口（修复前误显示缺省 8765）。
 
 **未验证**
-- 关窗停服（`closing` 确认 → `/api/shutdown`）与 `finish_action=close_client` 的实机关闭效果（需 `target_package`；默认 `none`）。
+- 关窗停服（`closing` 确认 → `/api/shutdown`）与 `finish_action=close_client` 的实机关闭效果（需 `app_package`；默认 `none`）。
 - 多显示器/非 100% 缩放布局。
 - 登记项：**C64**（`_collab/inbox/zcode-developing/C类_待实机回归.md`）。
 

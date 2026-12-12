@@ -14,8 +14,11 @@ import time
 import metrics_recorder
 
 from .._constants import FLOW_DIR
-from .._exceptions import FlowFailed, StopRequested, clear_stop
+from .._exceptions import FlowFailed, StopRequested, clear_stop, stop_requested
 from .._failures import get_failures, report_failure
+from ._progress import RunProgress
+from ._recover import RecoverRequired, RecoveryBudget
+from ._stop import stop_point
 from .._geometry import Point
 from .._stat import _new_ocr_stat, _ts
 from ocr_ui import ocr_image
@@ -26,6 +29,10 @@ class _OrchestrateMixin:
         流程顶层可声明 scene(如 "scene": "家园主界面"), 之后点击默认记入该场景。
         """
         clear_stop()
+        # 2026-12-08: 单流程不启用任务检查点/环境恢复，避免把每日编排的长期状态带进单跑。
+        self._progress = None
+        self._recovery_enabled = False
+        self._recovery_budget = None
         name = flow.get("name", "未命名流程")
         self._module = name          # 失败登记时标注来源模块
         self._buy_count = 0          # G1 v2: 单跑流程时同样按轮重置购买计数
@@ -64,8 +71,10 @@ class _OrchestrateMixin:
         registry: {文件名: 已加载的 flow dict}, 避免重复读盘。
         """
         mid = module.get("id", "?")
+        stop_point(f"模块 {mid}")
         self._module = str(mid)      # 失败登记时标注来源模块
         self._buy_count = 0          # G1 v2: 单轮购买次数随模块重置(硬上限按模块计)
+        self._env_fails = 0          # 2026-12-08: 环境失败计数按模块重置(阈值 2 升级恢复)
         # V03(ii)(batch-11): 编排层短路 —— 本轮归位已失败(ensure_home 如实放弃)时, 后续模块
         # 开头仅做**一次** at_home_main 轻验: 画面已自行恢复 → 清位照常执行; 仍卡在同一画面
         # → 该模块短路记 fail(report_failure 照发, 不掩盖失败), 不再每模块重复烧 4 轮归位
@@ -121,11 +130,118 @@ class _OrchestrateMixin:
             print(f"[{_ts()}] <<< 模块失败: {mid} -> {e} (on_fail={on_fail})")
             report_failure(mid, str(e))
             return "fail"
+        except RecoverRequired as e:
+            # 环境级故障(网络断线/归位放弃/导航耗尽): 交编排层恢复后重跑本模块。
+            self._print_ocr_stat(mid)
+            print(f"[{_ts()}] <<< 模块需恢复: {mid} -> {e}")
+            self._last_recover_reason = e
+            return "recover"
         except Exception as e:
             self._print_ocr_stat(mid)
             print(f"[{_ts()}] <<< 模块异常: {mid} -> {e} (on_fail={on_fail})")
             report_failure(mid, f"模块异常: {e}")
             return "fail"
+
+    def _recover_game(self, mid: str, exc=None) -> bool:
+        """环境级恢复阶梯（2026-12-08）。只重启游戏客户端，不重启模拟器。
+
+        顺序：
+          1) 清理环境弹窗（网络断线/服务器提示），复核 stage=in_game 则直接重跑模块；
+          2) 运行 flow_startup 的步骤：按 detect_startup_stage 分流，
+             need_restart 时由 flow_startup 内的 restart_app 关闭并重启游戏客户端；
+          3) 复核 in_game，成功则交 run_daily 重跑当前模块（检查点自动跳过已完成任务）。
+        返回 False = 未能恢复（预算不足/停止请求/重启后仍不可用）。
+        """
+        if stop_requested():
+            return False
+        if not getattr(self, "_recovery_enabled", False):
+            return False
+        budget = getattr(self, "_recovery_budget", None)
+        if budget is None:
+            return False
+        allowed, why = budget.allow(mid)
+        if not allowed:
+            print(f"[恢复] 预算不足: {why}")
+            return False
+        reason = getattr(exc, "reason", "unknown") if exc is not None else "unknown"
+        detail = getattr(exc, "detail", "") if exc is not None else ""
+        print(f"[{_ts()}] [恢复] 开始: 模块={mid} 原因={reason} {detail}")
+        budget.consume(mid)
+
+        # 归位失败/环境卡死：画面可能停在花园/好友列表，detect_startup_stage 会误判 in_game，
+        # 因此跳过轻量弹窗检查，直接关闭并重启游戏客户端（用户决策：只重启客户端）。
+        force_restart = reason in ("home_unreachable", "environment_stuck")
+        if force_restart:
+            print(f"[{_ts()}] [恢复] 归位失败/环境卡死 -> 强制重启游戏客户端")
+            self._scene = None
+            self._home_recover_failed = False
+            self._env_fails = 0
+            try:
+                if not self.restart_app():
+                    print("[恢复] restart_app 未能确认游戏启动, 放弃本次恢复")
+                    return False
+            except StopRequested:
+                raise
+            except Exception as e:  # noqa: BLE001
+                print(f"[恢复] restart_app 异常: {e}")
+                return False
+        else:
+            # L0: 清理环境弹窗，并复核是否已回到游戏（能关掉就不重启）。
+            try:
+                handled = self.clear_blockers(max_rounds=1)
+                if handled:
+                    print(f"[恢复] 弹窗处理: {handled}")
+                stage, ev = self.detect_startup_stage()
+                if stage == "in_game":
+                    print(f"[{_ts()}] [恢复] 场景已恢复(in_game {ev}), 无需重启游戏")
+                    self._env_fails = 0
+                    return True
+            except StopRequested:
+                raise
+            except Exception as e:  # noqa: BLE001 —— 降级到启动链修复
+                print(f"[恢复] 弹窗/场景复核异常: {e}")
+
+        # L1: 启动链修复（普通路径按 need_restart 决定是否重启；强制路径已在上方重启）。
+        print(f"[{_ts()}] [恢复] 执行启动链修复(need_restart 时关闭并重启游戏客户端)")
+        self._scene = None
+        self._home_recover_failed = False
+        try:
+            fp = FLOW_DIR / "flow_startup.json"
+            flow = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
+            steps = flow.get("steps") or []
+            if not steps:
+                print("[恢复] 缺少 flow_startup.json, 无法修复")
+                return False
+            self.run_steps(steps)
+            stage, ev = self.detect_startup_stage()
+            if stage == "in_game":
+                print(f"[{_ts()}] [恢复] 启动链修复成功({ev}), 准备重跑模块")
+                self._env_fails = 0
+                return True
+            print(f"[{_ts()}] [恢复] 启动链修复后仍未进入游戏: stage={stage} {ev}")
+            return False
+        except StopRequested:
+            raise
+        except RecoverRequired as e:
+            print(f"[恢复] 启动链内再次请求恢复: {e}")
+            return False
+        except Exception as e:  # noqa: BLE001
+            print(f"[恢复] 启动链修复异常: {e}")
+            return False
+
+    def _upgrade_home_recovery(self, mid: str, res: str) -> str:
+        """归位失败 -> 环境恢复（2026-12-11）。
+
+        pollin 内部 ensure_home 失败只置 _home_recover_failed；旧逻辑在下一个模块开头
+        短路记 fail，导致后续模块全部跳过且不重启。这里统一升级为 home_unreachable，
+        交 _recover_game 强制重启游戏客户端后重跑本模块（检查点跳过已完成任务）。
+        """
+        if res != "recover" and getattr(self, "_home_recover_failed", False):
+            print(f"[恢复] 模块 {mid} 归位失败(_home_recover_failed) -> 升级环境恢复")
+            self._last_recover_reason = RecoverRequired(
+                "home_unreachable", f"模块 {mid} 内 ensure_home 未回到主线")
+            return "recover"
+        return res
 
     def run_daily(self, plan: dict) -> dict:
         """按编排 plan 调度各模块。plan: {"name","modules":[{"id","flow",...}]}。
@@ -144,6 +260,12 @@ class _OrchestrateMixin:
         # 入口短路轻验与 note_home_recover_failed 公有口)。
         self._home_recover_failed = False
         name = plan.get("name", "每日编排")
+        # 2026-12-08: 任务级进度账本 + 环境恢复（只服务本轮自动兜底；不提供跨轮续跑）。
+        self._progress = RunProgress()
+        self._progress.begin(name)
+        self._recovery_enabled = True
+        self._recovery_budget = RecoveryBudget()
+        self._last_recover_reason = None
         # 度量基座(2026-11-13 批): 轮开始落盘(内存采样+画面尺寸+OCR统计起点快照, 后者为全零
         # —— 整轮计数器刚清零)。纯观测: metrics_recorder 零 print 不改 stdout 行为, 失败静默。
         _metrics_rec = metrics_recorder.metrics_round_start(
@@ -167,18 +289,48 @@ class _OrchestrateMixin:
                 mid = m.get("id")
                 self.current_module = mid
                 print(f"[{_ts()}] >>> 进入模块: {mid}")
-                res = self.run_module(m, registry)
+                recover_tries = 0
+                recovery_failed = False
+                while True:
+                    res = self.run_module(m, registry)
+                    res = self._upgrade_home_recovery(mid, res)
+                    if res != "recover":
+                        break
+                    if stop_requested():
+                        break
+                    if recover_tries >= 1:
+                        print(f"[恢复] 模块 {mid} 恢复后再次不可继续, 记失败(不循环重启)")
+                        res = "fail"
+                        recovery_failed = True
+                        break
+                    if not self._recover_game(mid, getattr(self, "_last_recover_reason", None)):
+                        res = "fail"
+                        recovery_failed = True
+                        break
+                    recover_tries += 1
+                    self.current_module = mid
+                    print(f"[{_ts()}] [恢复] 重跑模块: {mid} (已完成任务将自动跳过)")
                 self.current_module = None
+                if stop_requested():
+                    raise StopRequested("收到停止请求(恢复后), 中断编排")
+                self._progress.mark_module(mid, res)
                 result[res if res in result else "fail"].append(mid)
                 if res == "fail" and m.get("on_fail", "stop_round") == "stop_round":
                     print(f"[编排] 模块 {m.get('id')} 失败且 on_fail=stop_round, 终止本轮")
                     break
+                if res == "fail" and recovery_failed:
+                    # 环境级恢复失败（重启后仍无法继续）：继续跑其它模块只会空转，如实终止。
+                    print(f"[恢复] 模块 {mid} 恢复失败, 终止本轮")
+                    break
         except StopRequested:
             print(f"[{_ts()}] ########## 编排已由停止请求中断 ({len(result['ok'])} ok) ##########")
+            if getattr(self, "_progress", None) is not None:
+                self._progress.finish("stopped")
             _metrics_interrupted = True
             return result
         finally:
             self.current_module = None
+            self._recovery_enabled = False
             t = self._ocr_stat_total
             print(f"[{_ts()}] [OCR统计] 整轮: 全图 {t['full_n']} 次 {t['full_t']:.2f}s · "
                   f"区域 {t['region_n']} 次 {t['region_t']:.2f}s · 拆分 {t['split_n']} 次 {t['split_t']:.2f}s · "
@@ -210,6 +362,12 @@ class _OrchestrateMixin:
                 _metrics_rec, ocr_stat=t, result=result,
                 interrupted=_metrics_interrupted or sys.exc_info()[0] is not None)
         print(f"[{_ts()}] ########## 编排结束: ok={len(result['ok'])} skip={len(result['skip'])} fail={len(result['fail'])} ##########")
+        # 2026-12-08: 进度汇总落盘（只作本轮诊断/恢复依据；不提供跨轮续跑 UI）。
+        if getattr(self, "_progress", None) is not None:
+            summary = self._progress.summary()
+            print(f"[{_ts()}] [恢复] 进度汇总: 已完成/跳过 {summary['done']} 项 · "
+                  f"未完成 {len(summary['pending'])} 项 · 失败 {len(summary['failed'])} 项")
+            self._progress.finish("completed" if not result["fail"] else "partial")
         # 完成动作收尾(2026-11-10, 完成后关闭客户端): 全部模块跑完才触发(含某模块
         # stop_round 提前终止后的正常收尾); StopRequested 中断路径已在上面提前 return,
         # 不触发 —— 用户主动按停止时人在机器前, 不应再替其关客户端。
@@ -228,7 +386,7 @@ class _OrchestrateMixin:
                           既有能力, ADB 控制器 intent=包名), 引擎无该能力(未连接/
                           控制器缺方法)时降级 adb shell am force-stop <包名>。
         约束: 任何失败只如实打日志, 不重试不降级不抛出(收尾动作绝不影响本轮统计返回);
-        包名 target_package 缺键/空白时记 WARN 跳过(不做任何动作)。
+        包名 app_package 缺键/空白时记 WARN 跳过(不做任何动作)。
         """
         # 动作名归一: 只认 "close_client"; none/空直接返回, 未知值记日志后按 none 处理
         # (WebUI 入口已拒收非法值, 这里是引擎侧兜底)。
@@ -238,11 +396,11 @@ class _OrchestrateMixin:
             return
         # 动作前日志(动作前后各一条 [finish] 日志)
         print(f"[{_ts()}] [finish] 完成动作=close_client: 准备关闭客户端")
-        # 包名来源: 配置键 target_package(可在模拟器 `adb shell dumpsys window` 查前台
+        # 包名来源: 配置键 app_package(可在模拟器 `adb shell dumpsys window` 查前台
         # 包名填入, 见 config.example.json 注释)。缺键/空白=记 WARN 跳过, 不做任何动作。
-        pkg = str(self.config.get("target_package", "") or "").strip()
+        pkg = str(self.config.get("app_package", "") or "").strip()
         if not pkg:
-            print(f"[{_ts()}] [finish] WARN: 未配置 target_package，跳过关闭")
+            print(f"[{_ts()}] [finish] WARN: 未配置 app_package，跳过关闭")
             return
         # 优先级 1: MaaFw 停应用接口 —— connect() 后持有的 AdbController 自带
         # post_stop_app(intent)(ADB 控制器下 intent 即包名), 命中即用, 不走 adb。

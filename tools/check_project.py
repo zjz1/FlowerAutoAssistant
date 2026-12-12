@@ -176,7 +176,7 @@ def known_step_types() -> set[str]:
     正则提取（兜底不删，行为与 2026-11-13 前逐字节一致）。
     E01(2026-11-14 批): run_step 分派已随 ocr_engine/ 拆包迁入包内 engine/_flowexec.py,
     兜底正则改为对 根 ocr_engine.py(CLI shim) + ocr_engine/ 包全部 .py 求并集,
-    输出集合与拆包前逐字节一致（42 种）。
+    输出集合与拆包前逐字节一致（51 种）。
     """
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))

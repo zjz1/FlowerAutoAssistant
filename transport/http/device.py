@@ -5,6 +5,9 @@ from __future__ import annotations
 from .common import *  # noqa: F401,F403
 class DeviceRoutes:
     def _connect(self):
+        # W2-003: 运行中禁止重连 —— 否则会覆盖在跑流程的 _ctrl，并把工作区尺寸归零。
+        if run_service.running():
+            return self._send_json({"error": "流程运行中，禁止重新连接"}, 409)
         eng = get_engine()
         ok = eng.connect()
         # W1(2026-10-27): 连接结果写入运行日志(此前仅 HTTP 响应, 日志面板无连接记录,

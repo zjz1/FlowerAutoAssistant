@@ -235,6 +235,30 @@ class SetConfigHttpConcurrencyTests(unittest.TestCase):
         for i, key in enumerate(self.KEYS):
             self.assertEqual(on_disk.get(key), i % 2 == 0, key)            # 盘上不丢键
 
+    def test_set_config_pollin_max_persists_to_disk(self):
+        """采粉上限经 HTTP 保存后必须落盘(2026-12-08 UI 输入后重启丢失的回归)。
+
+        模拟 WebUI ⚙ 面板提交 {"pollin_max": "N"}: 内存 + data/config.json 双写;
+        清空=无上限同样落盘; 非法值 400 且不覆盖已保存值。
+        """
+        status, body = self._post({"pollin_max": "12"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body.get("ok"))
+        self.assertEqual(self.engine.config.get("pollin_max"), "12")
+        on_disk = json.loads(engine_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk.get("pollin_max"), "12")
+
+        status, body = self._post({"pollin_max": ""})
+        self.assertEqual(status, 200)
+        on_disk = json.loads(engine_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk.get("pollin_max"), "")
+
+        status, body = self._post({"pollin_max": "abc"})
+        self.assertEqual(status, 400)
+        self.assertEqual(body.get("error"), "采粉上限须为空或正整数")
+        on_disk = json.loads(engine_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk.get("pollin_max"), "")
+
     def test_set_config_write_failure_surfaces_500_and_file_intact(self):
         """HTTP 层注入落盘失败：500 兜底 + 盘上保持上次成功值，恢复后可继续写。"""
         self.assertEqual(self._post({"plant_rare_confirm": True})[0], 200)

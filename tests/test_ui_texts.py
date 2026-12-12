@@ -36,6 +36,12 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(alias_variants("莱单"), ("菜单", "莱单"))
         self.assertEqual(alias_variants("未知"), ("未知",))
 
+    def test_pyinstaller_spec_includes_ui_texts(self):
+        """W4-001: 发行包 datas 必须带上别名表，否则打包后 5 组别名静默失效。"""
+        from pathlib import Path
+        spec = (Path(__file__).resolve().parents[1] / "tools" / "faa_webui.spec")
+        self.assertIn('"ui_texts.json"', spec.read_text(encoding="utf-8"))
+
 
 class EngineHookTests(unittest.TestCase):
     def test_kw_hits_keeps_canonical_key(self):

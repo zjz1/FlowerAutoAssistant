@@ -35,6 +35,7 @@ datas = [
     (str(ROOT / "data" / "close_buttons.json"), "data"),
     (str(ROOT / "data" / "blockers.json"), "data"),
     (str(ROOT / "data" / "plant_presets.json"), "data"),
+    (str(ROOT / "data" / "ui_texts.json"), "data"),
     (str(ROOT / "webui.html"), "."),
     (str(ROOT / "tpltool.html"), "."),
 ]

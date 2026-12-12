@@ -32,7 +32,7 @@ SPLIT_CACHE_MAX = 1000
 
 # ---------------------------------------------------------------------------
 # 步骤类型白名单（E02, 2026-11-13 批）: run_step 分派支持的步骤类型显式导出。
-# 值由 tools/check_project.py known_step_types() 现跑输出机械生成(47 种; 2026-11-22 新增 launch_app;
+# 值由 tools/check_project.py known_step_types() 现跑输出机械生成(51 种; 2026-11-22 新增 launch_app;
 # 2026-11-16 plant_flower/plant_harvest, 2026-11-17 fairyland_claim/buy_seed), 锚点=run_step 分派段
 # (『---- 流程执行 ----』 banner 之后的 s_type == 分支)。维护契约: run_step 新增/删除 s_type 分支时必须同步本集合 ——
 # 闸门 tools/check_project.py 优先 import 本集合做流程校验(不再解析源文本),

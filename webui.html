@@ -910,11 +910,24 @@ async function showModuleSettings(mid){
 
   // 改动即时保存(2026-10-11 用户需求): 每个控件 change 即 POST 该键;
   // 服务端 update_config 为内存+落盘双写 → 排队未跑的模块本次运行当场生效。
+  // 2026-12-08: 修复「输入数字后点空白/面板重绘导致 change 未触发, 值静默丢失」——
+  //   统一 commit 并追加 blur 兜底; pollin_max 额外 input 防抖(600ms)保存,
+  //   即使面板被状态轮询重绘也已在计时器里持有元素引用, 值不会丢。
   body.querySelectorAll("input[data-key],select[data-key]").forEach(el=>{
-    el.addEventListener("change", async ()=>{
+    let saveTimer = null;
+    const commit = async ()=>{
       if(el.disabled) return;
       const key = el.dataset.key;
       let val = el.type === "checkbox" ? el.checked : el.value;
+      if(key === "pollin_max"){
+        const s = String(val).trim();
+        if(s !== "" && !/^[1-9]\d*$/.test(s)){
+          alert("采粉上限须为空或正整数");
+          el.value = el.dataset.prev !== undefined ? el.dataset.prev : "";
+          return;
+        }
+        val = s;
+      }
       if(key === "plant_count"){
         const n = parseInt(val, 10);
         if(!n || n < 1 || n > 360){
@@ -927,6 +940,8 @@ async function showModuleSettings(mid){
         el.value = el.dataset.prev || "";
         return;
       }
+      // 同值不重复 POST: change/blur/防抖三条路径可能先后触发同一值
+      if(el.dataset.prev !== undefined && el.dataset.prev === String(val)) return;
       const cfg = {}; cfg[key] = val;
       try{
         await api("/api/set_config", {method:"POST", body:JSON.stringify(cfg)});
@@ -941,7 +956,12 @@ async function showModuleSettings(mid){
         else el.value = el.dataset.prev !== undefined ? el.dataset.prev : el.value;
         $("mod-settings-status").textContent = "失败: " + (e.message||e);
       }
-    });
+    };
+    el.addEventListener("change", commit);
+    el.addEventListener("blur", commit);
+    if(el.dataset.key === "pollin_max" && el.tagName === "INPUT"){
+      el.addEventListener("input", ()=>{ clearTimeout(saveTimer); saveTimer = setTimeout(commit, 600); });
+    }
     if(el.dataset.prev === undefined){
       el.dataset.prev = el.type === "checkbox" ? String(el.checked) : String(el.value);
     }

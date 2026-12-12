@@ -28,6 +28,7 @@ from ._constants import (ADB_ADDRESS, ADB_PATH, BIAS_HARD_PX, BIAS_MAX_PX,
                         TEMPLATE_DIR)
 from ._exceptions import (_STOP_EV, BranchAborted, FlowFailed, StopRequested,
                         clear_stop, request_stop, stop_requested)
+from .engine._stop import stop_point
 from ._failures import (_FAIL_LOCK, _FAIL_SEQ, _FAILURES, clear_failures,
                         get_failures, report_failure)
 from ._geometry import Point

@@ -18,6 +18,7 @@ from pathlib import Path
 from .._constants import SPLIT_CACHE_MAX
 from .._geometry import Point
 from ..ui_texts import expand_texts
+from ._stop import stop_guarded
 from ocr_ui import ocr_find
 
 class _FindTextMixin:
@@ -86,6 +87,7 @@ class _FindTextMixin:
                 return True
         return False
 
+    @stop_guarded
     def find_text(self, keywords, img=None, top_k=3, exact=False, region_rel=None, exclude=None,
                   need_refine: bool = True, log_miss: bool = True):
         """在截图(或给定图)中按关键字找文字块。返回 OCR 块列表 (含坐标)。
@@ -349,6 +351,7 @@ class _FindTextMixin:
                 return nb
         return b
 
+    @stop_guarded
     def locate(self, keywords, img=None, min_score=0.5, exact=False, region_rel=None, exclude=None,
                need_refine: bool = True, log_miss: bool = True):
         """返回第一个命中块的中心绝对坐标 Point; 未命中返回 None。
