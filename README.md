@@ -104,7 +104,8 @@ FlowerAutoAssistant/
 └── PROGRESS.md          # 项目活文档：运行前先读，里程碑完成即更新
 ```
 
-> `debug/`（截图）、`legacy/`（旧 MAA 路线备份）、`.venv/` 已加入 `.gitignore`，不参与版本控制；`resource/template/` 入仓。
+> `debug/`（截图与诊断图）、`.venv/` 已加入 `.gitignore`，不参与版本控制；`resource/template/` 入仓。
+> 旧 MAA 路线备份已于 2026-12-13 移出仓库，归档在工作区 `_backup/20261213/repo/legacy/`。
 
 ---
 
@@ -262,15 +263,15 @@ start_webui_app.bat
 }
 ```
 
-**支持的步骤类型（共 46 种，2026-11-17 核对）**
+**支持的步骤类型（共 51 种，2026-12-14 核对）**
 
 | 类别 | 步骤类型 |
 |---|---|
 | 定位/点击 | `click_text`（可 `exact`/`region_rel`/`exclude`/`mark`/`no_fallback`）、`click_template`（可 `metric`/`offset_rel`）、`click_rel`、`click_account_tail`、`click_row_button`（行锚定点击） |
 | 等待/停顿 | `wait_text`、`wait_text_gone`（可 `require_seen`）、`wait_update_done`（资源更新守卫）、`sleep`、`wait_scene`（可传场景列表） |
-| 条件分支 | `if_text`、`if_account_tail`、`if_fraction`、`if_greater`、`if_config`、`if_time`、`if_weekday`、`if_scene`、`count_text`、`if_color_count`、`if_collected`、`if_count` |
+| 条件分支 | `if_text`、`if_account_tail`、`if_fraction`、`if_greater`、`if_config`、`if_time`、`if_weekday`、`if_scene`、`count_text`、`if_color_count`、`if_collected`、`if_count`、`if_stage`（启动阶段分流）、`if_enabled`（按钮灰/亮判据）、`party_remain`（挂机剩余时长估算） |
 | 循环 | `loop_text`、`loop_fraction`、`loop_times`、`retry_loop` |
-| 状态/其它 | `store_fraction`、`close_dialog`、`ensure_menu`、`ensure_home`、`navigate`、`friend_pollin`、`plant_flower`（种植花朵阶段1+2：搜索→按 `plant_flower_type` 精点目标花种→数量1→随机种植→详情确认→回读 d-1/肥力变化→关面板归位）、`plant_harvest`（收获花朵：可收获/可授粉判定→无待授粉才一键收花→关奖励弹窗→关面板归位）、`fairyland_claim`（花仙乐园：在线骰子+每日任务兑换/浇水/仙豆，按钮底色置灰判据）、`buy_seed`（购买种子：搜索→选种→数量→价格/余额校验→购买→二次确认→关弹窗；参数 `seed`/`count`/`times`）、`community_like`、`claim_scroll`、`dump_text`、`reward_dialog`、`count_probe`、`touch_drag`、`slide`、`dump_frame`（手动故障存证）、`buy_item`（花宝受控购买）、`fail_flow` |
+| 状态/其它 | `store_fraction`、`close_dialog`、`ensure_menu`、`ensure_home`、`navigate`、`friend_pollin`、`plant_flower`（种植花朵阶段1+2：搜索→按 `plant_flower_type` 精点目标花种→数量1→随机种植→详情确认→回读 d-1/肥力变化→关面板归位）、`plant_harvest`（收获花朵：可收获/可授粉判定→无待授粉才一键收花→关奖励弹窗→关面板归位）、`fairyland_claim`（花仙乐园：在线骰子+每日任务兑换/浇水/仙豆，按钮底色置灰判据）、`buy_seed`（购买种子：搜索→选种→数量→价格/余额校验→购买→二次确认→关弹窗；参数 `seed`/`count`/`times`）、`community_like`、`claim_scroll`、`dump_text`、`reward_dialog`、`count_probe`、`touch_drag`、`slide`、`dump_frame`（手动故障存证）、`buy_item`（花宝受控购买）、`launch_app`（拉起客户端）、`restart_app`（关闭并重开客户端）、`fail_flow` |
 
 - **公共导航**：`navigate` 引用 [`flows/common/entries.json`](flows/common/entries.json) 的 target（已登记 家族活动 / 闪耀变身 / 花灵派对），把"归位→逐层导航→目标命中→脱困重试"收敛到一处，避免各流程重复内嵌进入链。
 - **知识库（可选）**：默认 `log_click_pos=false`，运行时不写 `data/click_log.json`；显式开启后，OCR/颜色命中才会按 `scene` + `category` 分组并累积 `mean_rel` 均值样本。缓存回退不作为命中证据、不落库。

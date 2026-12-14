@@ -189,6 +189,22 @@ _CONFIG_KEYS: dict[str, dict] = {
     # 数字默认关(负清单 N8); 速度口径标签: cls 关 median 快 11.0~11.3% 为 det32/64 实验口径,
     # det736 生产口径待本批 A/B。
     "use_angle_cls": dict(type="bool", meta=None),
+    # SC1(2026-12-14, P1 截图加速): MuMu 模拟器专用截图加速通道开关。
+    # 原理: MAA 的 EmulatorExtras(走 MuMu 的 external_renderer_ipc.dll)绕过 ADB base64 管道,
+    # 实测 200 次截图 P50 538ms -> 18.3ms(约 30x)。**默认 off = 保留原 ADB 方案**(用户 2026-12-14
+    # 明确要求: 原方案作备用、设置里可切换、默认走原方案)。
+    # 三档: off=只用原 ADB 通道(改动前行为逐字节等价) / auto=探测到 MuMu 就用加速、探测失败静默回落 /
+    # on=强制传 extras 配置(仍保留默认位掩码, 失效时由 MAA speed_test 自动回落 ADB)。
+    # ⚠ 硬约束: 绝不把 screencap_methods 设成只含 EmulatorExtras(64) —— P0 实测该配置下
+    # ctrl.connected=True 但截图抛 RuntimeError("Failed to get cached image."), 属静默硬失败。
+    # 本键**无回显键、无 [config] 日志行**(键面契约不动), 经 /api/daily 识别设置回显 + 右栏下拉落键。
+    # 改后重启服务生效(连接时读取)。
+    "screencap_accel": dict(
+        type="enum", enum_values=("off", "auto", "on"),
+        enum_error="screencap_accel 仅接受 off/auto/on, 收到: {v!r}", meta=None),
+    # SC1: MuMu 安装根目录(D:\Program Files\Netease\MuMu)。留空 = 自动探测(从 adb_path 反推
+    # 上两级 + 常见安装位置); 手动填写可覆盖。仅 screencap_accel != off 时使用。
+    "mumu_path": dict(type="text", meta=None),
 }
 
 # ⚙ 面板各模块键归属与顺序(_module_settings 渲染顺序; 键文案/缺省在 _CONFIG_KEYS.meta):
@@ -291,6 +307,9 @@ DEFAULTS: dict[str, object] = {
     "finish_action": "none",
     "ocr_execution_provider": "cpu",
     "use_angle_cls": True,
+    # SC1(2026-12-14): 截图加速默认 off —— 保留原 ADB 通道(用户要求默认原方案)
+    "screencap_accel": "off",
+    "mumu_path": "",
     "baobao_buy_floor": 10000,
     "baobao_buy_max": 1,
     "guard_reuse": True,
@@ -311,7 +330,8 @@ EXAMPLE_ORDER: tuple[str, ...] = (
     "baobao_buy_floor", "baobao_buy_max", "claim_hb", "claim_fairyland",
     "log_click_pos", "use_cache_pos", "region_ocr", "confirm_page_close",
     "minimize_to_tray", "fail_cache_prompt_mb", "guard_reuse", "ocr_threads",
-    "ocr_execution_provider", "use_angle_cls", "schema_version",
+    "ocr_execution_provider", "use_angle_cls",
+    "screencap_accel", "mumu_path", "schema_version",
 )
 
 

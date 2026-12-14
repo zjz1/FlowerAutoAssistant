@@ -113,6 +113,8 @@
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="30"/>
                             <RowDefinition Height="40"/>
+                            <RowDefinition Height="30"/>
+                            <RowDefinition Height="40"/>
                         </Grid.RowDefinitions>
 
                         <TextBlock Text="记录按钮位置" Style="{StaticResource RowLabel}"/>
@@ -133,6 +135,27 @@
                             <TextBox x:Name="ThreadsBox" Width="64" Style="{StaticResource DarkTextBox}"
                                      Text="{Binding OcrThreadsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Text="(0=不限制, 0~8)" Style="{StaticResource MutedText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="3" Text="截图加速(MuMu)" Style="{StaticResource RowLabel}"
+                                   ToolTip="off=原 ADB 截图(默认); auto/on=MuMu EmulatorExtras 通道(实测 540ms→18ms), 失效自动回落 ADB; 改后需重启服务生效"/>
+                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox Width="130" SelectedValue="{Binding ScreencapAccel, Mode=TwoWay}"
+                                      SelectedValuePath="Tag">
+                                <ComboBoxItem Content="off (原方案)" Tag="off"/>
+                                <ComboBoxItem Content="auto" Tag="auto"/>
+                                <ComboBoxItem Content="on" Tag="on"/>
+                            </ComboBox>
+                            <TextBlock Text="(默认 off=原方案)" Style="{StaticResource MutedText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="4" Text="MuMu 安装目录" Style="{StaticResource RowLabel}"
+                                   ToolTip="留空=自动探测(从 adb 路径反推 + 常见安装位置); 仅截图加速非 off 时使用"/>
+                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox x:Name="MumuPathBox" Width="280" Style="{StaticResource DarkTextBox}"
+                                     Text="{Binding MumuPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     LostFocus="OnMumuPathLostFocus"/>
+                            <TextBlock Text="(留空=自动探测)" Style="{StaticResource MutedText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="{Binding RecogNote}" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>

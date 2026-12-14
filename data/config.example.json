@@ -45,5 +45,7 @@
     "ocr_threads": 2,
     "ocr_execution_provider": "cpu",
     "use_angle_cls": true,
+    "screencap_accel": "off",
+    "mumu_path": "",
     "schema_version": 4
 }

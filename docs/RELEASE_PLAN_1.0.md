@@ -38,9 +38,9 @@
   - WPF 原生 UI 主路径可用，WebUI 备用/调试可用。
 - 用户确认**功能冻结**：发布准备期间只修 bug 和发布工程，不加游戏功能。
 - 当前未提交修复已提交；基线全绿：
-  - Python 测试 **80/80**；
-  - WPF 测试 **65/65**；
-  - `check_project --with-tests` **100/100**。
+  - Python 离线单测 **465 通过**（`python -m unittest discover -s tests -q`）；
+  - WPF 测试 **78/78**（`dotnet test FAA.WpfGui.Tests`）；
+  - `check_project.py --with-tests` 全绿（148 个 `.py` 语法校验、51 种步骤类型、离线测试 OK）。
 
 ### 1.2 退出条件（允许发布 1.0）
 
@@ -72,7 +72,7 @@
 | # | 项目 | 1.0 要求 | 交付/验收 | 阶段 |
 |---|---|---|---|---|
 | 1 | 后端可分发打包 | **1.0 必须** | PyInstaller one-folder（含 OCR 模型/flows/模板策略产物）；干净 VM 不装 `.venv` 可启动 `/api/health=faa` | Phase 2 |
-| 2 | GitHub Actions CI | **1.0 必须** | windows-latest：Python 80 测试 + `check_project` + WPF build/test；PR 全绿 | Phase 2 |
+| 2 | GitHub Actions CI | **1.0 必须** | windows-latest：Python 465 项离线单测 + `check_project` + WPF build/test；PR 全绿 | Phase 2 |
 | 3 | Release 工作流 | **1.0 必须** | 手动 `workflow_dispatch` 干跑：产 zip + SHA256；发布前不建版本 tag | Phase 2 |
 | 4 | 许可证与第三方合规 | **1.0 必须** | MIT + LGPL-3.0 处理；`THIRD_PARTY_NOTICES.md`；maafw 源码链接/可替换说明；G1 记录 | Phase 1 |
 | 5 | 模板/截图版权策略 | **1.0 必须** | 按方案 B 保留 38 个模板；补 `ASSETS.md`（来源/用途/版权归属）、README 免责声明、MIT 例外、下架机制；G2 风险接受记录 | Phase 1 |
@@ -103,7 +103,7 @@
 
 - 提交当前未提交修复（升级弹窗、重启后端、PROGRESS 等）。
 - 建发布准备分支（建议 `release/prep`，不带版本号）。
-- 跑基线：Python 80/80、WPF 65/65、`check_project --with-tests` 100/100。
+- 跑基线：Python 465 项离线单测、WPF 78/78、`check_project.py --with-tests` 全绿。
 - 新建 `CHANGELOG.md`，只写 `Unreleased`，按里程碑记录；不建 0.x tag。
 - 确认功能冻结清单。
 
@@ -222,14 +222,21 @@
 
 多语言、多平台、资源热更、作业分享、任务队列/多账号、步骤插件 API、完整 MaaDebugger、继续拆 `OCREngine`/`pollin`/`webui`、指标面板/结构化日志、自动更新（先用 GitHub Releases 手动下载）。
 
-1.x 延后：自动重启、安装器/代码签名、完整首启向导、校准工具、本地模板采集工具、全量 46 种步骤的 `verify_action` 覆盖。
+1.x 延后：自动重启、安装器/代码签名、完整首启向导、校准工具、本地模板采集工具、全量 51 种步骤的 `verify_action` 覆盖。
 
 ---
 
 ## 8. 下一步
+
+> **进度快照（2026-12-14）**：Phase 0 已完成（`release/prep` 已建、基线已提交 `056e699`、`CHANGELOG.md` 已建）；
+> Phase 1 的 #4 许可证/NOTICE（`THIRD_PARTY_NOTICES.md`）、#5 模板 `ASSETS.md`/免责声明、#6 仓库扫描（`docs/RELEASE_SCAN.md`，
+> 当前树 0 命中）、#8 UI 策略、#7 配置隔离、#23 `dependabot.yml`/`SECURITY.md` 均已完成；
+> 剩余主要是 Phase 2（打包 spike → CI → 便携 zip）、Phase 3 的质量项与 Phase 4 的用户文档。
+> 发布产物现状：`build/release/FAA-1.0.0-win-x64.zip`（186.1 MB，SHA256 同目录）与 `native/dist/FAA.WpfGui.exe`（147 MB）。
 
 1. Phase 0：提交当前修复，建 `release/prep`，跑基线，写 `CHANGELOG.md`（Unreleased）。
 2. Phase 1：完成 #4 许可证/NOTICE、#5 模板 `ASSETS.md`/免责声明/MIT 例外、#6 仓库扫描、#8 UI 策略、#7 配置隔离。
 3. Phase 1 完成后进入 Phase 2：打包 spike → CI → 便携 zip。
 4. 全部 P0 完成且干净 VM 通过后，才打 `v1.0.0`。
 5. 可按 Phase 0→6 一口气推进；MuMu 只在 Phase 6 真机 smoke（以及 #10/#11 可选实机复核）启动。Phase 2 前需关闭当前 UI（dist 锁），CI/Release 需 GitHub 远端权限。
+6. **#6 的遗留**：历史提交 `1a54b55` 仍含个人本地路径，未重写（G7 待批准），见 `docs/RELEASE_SCAN.md` §5。

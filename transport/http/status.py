@@ -95,6 +95,10 @@ class StatusRoutes:
             "ocr_threads": int(eng.config.get("ocr_threads", 2)),
             "ocr_execution_provider": str(eng.config.get("ocr_execution_provider", "cpu")),
             "use_angle_cls": bool(eng.config.get("use_angle_cls", True)),
+            # SC1(2026-12-14, P1 截图加速): 识别设置回显。默认 off=走原 ADB 通道
+            # (用户要求保留原方案作备用、设置可切换、默认原方案)。
+            "screencap_accel": str(eng.config.get("screencap_accel", "off")),
+            "mumu_path": str(eng.config.get("mumu_path", "")),
             # 2026-11-20 种植增强：设置页「稀有种子确认」开关 + 当前种子稀有状态
             "plant_rare_confirm": bool(eng.config.get("plant_rare_confirm", True)),
             "plant_harvest_allowed": list(eng.config.get("plant_harvest_allowed")

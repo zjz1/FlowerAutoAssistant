@@ -265,6 +265,23 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _ocrThreadsText = "2";
 
+    // SC1(2026-12-14, P1 截图加速): MuMu EmulatorExtras 通道开关。
+    // 默认 "off" = 沿用原 ADB 截图方案(用户要求: 原方案作备用、设置可切换、默认原方案)。
+    // 取值 off/auto/on; auto/on 时由后端探测 MuMu 并启用加速, 失效自动回落 ADB。
+    [ObservableProperty]
+    private string _screencapAccel = "off";
+
+    partial void OnScreencapAccelChanged(string value) => SaveIfNotEchoing("screencap_accel", value);
+
+    // SC1: MuMu 安装目录(留空=自动探测)。仅在 screencap_accel != off 时使用。
+    [ObservableProperty]
+    private string _mumuPath = "";
+
+    public void CommitMumuPath()
+    {
+        SaveIfNotEchoing("mumu_path", (MumuPath ?? "").Trim());
+    }
+
     /// <summary>OCR 线程数提交(TextBox LostFocus 调用)。D2 对齐 webui(webui.html:758-764 实读核对):
     ///   服务端/前端语义 = Math.max(0, Math.min(8, parseInt(v,10) || 0)) —— 非数字/负数钳 0、&gt;8 钳 8,
     ///   回写输入框并照常提交服务端; 不再本地回退旧值(2026-11-10 评审登记的「非法输入不通知服务端」偏差就此修正)。
@@ -457,6 +474,8 @@ public partial class SettingsViewModel : ObservableObject
             LogClickPos = d.LogClickPos;
             UseCachePos = d.UseCachePos;
             PlantRareConfirm = d.PlantRareConfirm;
+            ScreencapAccel = string.IsNullOrWhiteSpace(d.ScreencapAccel) ? "off" : d.ScreencapAccel;
+            MumuPath = d.MumuPath ?? "";
             _lastThreads = d.OcrThreads;
             if (!_threadsEditing)
             {

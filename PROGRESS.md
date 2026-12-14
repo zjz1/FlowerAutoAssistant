@@ -38,6 +38,10 @@
 
 ## 2. 当前进度（AS OF 2026-08-22）
 
+> ⚠ **本节为 2026-08 的早期历史留档，不代表当前状态**。最新进度请看**文件末尾的里程碑条目**
+> （按日期倒序追加；里程碑编号最新的在末尾）；接手前的当前状态摘要见 `docs/PROJECT_GUIDE.md` §4。
+> 当前基线（2026-12-14）：HEAD `056e699`、最近里程碑 118（工作区整理与文档同步）、Python 离线单测 465 通过、步骤类型 51 种。
+
 ### ✅ 已完成
 
 1. **连接与截图链路**：Tasker 连接 `127.0.0.1:16384` 成功，截图 1280×720 成功。
@@ -731,7 +735,7 @@
 | `flows/*.json`            | 数据驱动流程定义（`type: wait_text/click_text/click_rel/sleep/close_dialog/if_text/if_fraction/loop_fraction/loop_times`）                                 |
 | `flows/daily.json`        | **编排**：按序调度 8 大模块（**startup→signin→plant→social→energy→daily→claim→idle**，2026-09-23 按文件实况校正），全部 `required:false`+`on_fail:skip`（单模块失败只跳过，不终止整轮）                                           |
 | `flows/flow_*.json`       | 各模块流程：startup/signin/plant/**energy**/daily\_task/social/idle/claim。**已废止**：`flow_shine.json`（里程碑44 删除，闪耀委托挑战并入 `flow_social.json` §4.1.2）、`flow_party.json`（早前合一进 `flow_claim.json` 功能2）                                                                        |
-| `legacy/`                 | 已弃用的旧 MAA 模板路线 & Unity 解包脚本**备份**（不参与运行）                                                                                                         |
+| `legacy/`                 | 已弃用的旧 MAA 模板路线 & Unity 解包脚本**备份**（不参与运行）。**2026-12-13 已移出仓库**，归档到工作区 `_backup/20261213/repo/legacy/` |
 | `.gitignore`（项目根）         | 已忽略 `.venv/`、`debug/`、`legacy/`、`__pycache__/` 等                                                                                                 |
 | ✅ `flows/` 已清理            | 仅剩 `daily.json`+`flow_*.json`，无旧流程残留（enter\_garden\~test\_close 等已删，diag.py/validate\_daily.py/debug/ 已不存在，根目录临时调试截图已清）                          |
 
@@ -5605,3 +5609,106 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
   - 恢复后重跑当前模块，检查点自动跳过已完成任务（12-11 场景会跳过 plant、social 家族活动等 6 项）。
 - 测试：新增 7 条（归位升级 3 + 强制重启 4）；全量 465 OK；闸门全绿（仅既有 dotnet 警告）。
 - 待实机：复现“采粉收尾卡在花园”并确认自动重启后继续 social.pollin；`need_restart` 独立演练；预算 2/2 与停止优先。
+
+---
+
+## 2026-12-14 · 工作区整理与文档同步（里程碑 118）
+
+> 主题：四轮目录整理收口 + 文档与代码实况对齐。**无功能改动、无 API/流程契约变更**。
+
+### 工作区整理（四轮，累计释放约 6.25 GB）
+
+| 轮次 | 范围 | 结果 |
+|---|---|---|
+| 第二轮 | `FlowerAutoAssistant/build/{dist,ziptest,wpf,release/FAA-1.0.0}`、`native/FAA.WpfGui/bin` | 删除可重建构建产物，约 1.58 GB；保留 `build/release/FAA-1.0.0-win-x64.zip` 与 `native/dist` |
+| 第三轮 | `_lab/` | 删除 `native_ui/dist`（155.1 MB）；`native_ui` 与 `ocr/refactor` 历史快照归档 `_backup/20261213/lab/`（约 7.6 MB）；`legacy/` 与 `build/config_backup.json` 归档 `_backup/20261213/repo/` |
+| 第四轮 | `_coagent/FAA_basis-zcode/`（由 zcode 自行执行） | 释放 **4,371.0 MB / 49,823 文件**：`_merge_verify/`、10 份重复 `crops_dev_regen/`、原生 UI 与重构基线树构建产物；工作区 5.9 GB → 1.5 GB，证据/源码零删除 |
+| 收尾 | `_collab/_scratch/` | 8 个旧探针脚本（22 KB）归档 `_backup/20261213/collab/_scratch/` |
+
+- `_lab` 现仅 `ocr/`（已 no-go）+ README；`_collab` 仅 `README.md` / `审阅通报.md` / `审阅台账.jsonl` / `inbox/` / `handoff/` / `merged/`。
+- 校验：每轮后 `git status` 干净、离线单测 465 通过、`check_project.py` 全绿。
+- 任务书与回执：`_collab/inbox/zcode-developing/TASK_CLEANUP_20261213.md`、`_coagent/FAA_basis-zcode/_cleanup_20261213/CLEANUP_RECEIPT.md`。
+
+### 文档同步（对齐代码实况）
+
+- 步骤类型数：**46 → 51**（新增 `if_stage` / `if_enabled` / `party_remain` / `launch_app` / `restart_app`），
+  同步 `README.md`、`docs/FLOWS.md` §10、`docs/PROJECT_GUIDE.md` §3.6；权威来源标注为 `ocr_engine/engine/_flowexec.py`。
+- `docs/PROJECT_GUIDE.md` §4：状态行由 `AS OF 2026-10-24 / 里程碑 104` 更新为 `AS OF 2026-12-14 / 里程碑 117`，
+  补齐 105-117 与 12 月里程碑速览；已完成能力补入种植/收获、花仙乐园、购买种子、WPF 客户端、环境级恢复。
+- `docs/PROJECT_GUIDE.md` §5：种植待办改为「浇水/施肥/授粉待开发」（`plant_flower`/`plant_harvest` 已落地）；
+  待实机项改为「C1-C65 以台账为唯一权威」。
+- `docs/RELEASE_PLAN_1.0.md`：基线数由 `80/80 · 65/65 · 100/100` 更新为 `465 单测 · WPF 78/78 · 闸门全绿`；
+  「46 种步骤」→ 51 种。
+- `legacy/` 引用清理：`README.md`、`docs/PROJECT_GUIDE.md`（§2.2 目录树、§2.3 分区表、§9 J 区）、
+  `docs/DEV_PROMPT.md`（分区表）、`PROGRESS.md`（§5 文件清单）均改为指向 `_backup/20261213/repo/legacy/`。
+- `native/README.md`：删除指向 `_lab/ocr/refactor/` 的过时说明（该路径已归档，正式入口为仓库根 `webui_app.py`）。
+- `PROGRESS.md` §2 增加历史留档提示，避免把 2026-08 的进度误当现状。
+
+---
+
+## 2026-12-14 · 截图加速（MuMu EmulatorExtras）· SC1（里程碑 119）
+
+> 需求（用户 2026-12-14）：「截图时间可能仍然过长，是否能优化截图-OCR 耗时？我注意到，MAA 有专门的
+> MuMu 模拟器加速截图模式，可以将 500ms 的截图优化到 20ms。」并要求**保留原方案作备用、设置里可切换、默认原方案**。
+
+### 前置实测（P0 探针，只读，未改主仓）
+
+- 脚本 `_dev/workbench/probe_mumu_screencap.py`；报告 `_dev/workbench/PROBE_MUMU_SCREENCAP_20261214.md`。
+- 各 200 次独立进程实测：
+
+| 配置 | 建连 | P50 | P95 | 失败 |
+|---|---:|---:|---:|---:|
+| 现状（默认位掩码，无 extras） | 4.7 s | **538.2 ms** | 602.0 ms | 0/200 |
+| 单开 `EmulatorExtras(64)` | 2.1 s | 22.9 ms | 32.4 ms | 0/200 |
+| 组合位掩码 `127` | 9.7 s | 22.7 ms | 33.0 ms | 0/100 |
+| **默认位掩码 + extras config** | 4.6 s | **18.3 ms** | **19.9 ms** | 0/100 |
+
+- **关键发现 1**：`MaaAdbScreencapMethodEnum.Default = −57 = 0xC7`，**bit6(64) 本就置位** ——
+  加速只需额外传 `config`，不必改 `screencap_methods`；MAA 的 `speed_test` 会自选最快通道。
+- **关键发现 2**：单开 `64` 时，错误 path / 错误 index / enable=false 三种情况均 `connected=True`
+  但截图抛 `RuntimeError("Failed to get cached image.")` —— **静默硬失败**，绝不可用。
+  而默认掩码 + extras config 在同样三种错误下**自动回落 ADB 通道**（约 590 ms），不硬失败。
+- **帧一致性**：两通道均 `(720,1280,3)` uint8；跨通道 mean 差 0.52、`>8` 像素 1.99%，
+  小于同通道连拍的自然抖动（mean 0.19~0.26、`>8` 0.80~1.22%）；交换 R/B 后差异升至 21.05，
+  确认 BGR 顺序一致。可直接替换。
+
+### 实现（默认 off，保留原方案）
+
+- `config/schema.py`：新增 `screencap_accel`（enum `off\|auto\|on`，**默认 `off`**）与 `mumu_path`（text，默认空）；
+  登记 `DEFAULTS` 与 `EXAMPLE_ORDER`。
+- `data/config.example.json`：同步两键。
+- `ocr_engine/engine/_device.py`：
+  - `_resolve_mumu_root()` —— 定位含 `nx_main/sdk/external_renderer_ipc.dll` 的目录；
+    顺序 = `config.mumu_path` → 从 `adb_path` 反推（adb 在 `<root>/nx_main/` 下）→ 常见安装位置；
+    只做存在性判断，不加载 DLL。
+  - `_screencap_config()` —— `off`→`{}`（与改动前逐字节等价）；`auto`→探测到才返回 extras 配置，否则 `{}`；
+    `on`→同 auto，探测失败多打一行提示。
+  - `_connect_locked()` —— 传 `config=self._screencap_config()`，**不传 `screencap_methods`**（保持 `0xC7`）。
+  - 连接后按首帧耗时（P0 实测 extras ≈18ms / ADB ≈540ms）判定实际通道，写入 `_ocr_stat["shot_channel"]`；
+    **仅在加速开启时**打印与统计，默认 off 时日志零漂移。
+- `ocr_engine/engine/_core.py`：新增 `_shot_channel` 初始值 `""`。
+- `ocr_engine/engine/_ocr.py`：`[OCR统计]` 截图段末尾按需追加 `· 通道 extras|adb`（无值时完全不追加）。
+- `transport/http/status.py`：`/api/daily` 回显两键。
+- `transport/http/contracts.py`：`DailyResponse` 补两字段（golden 测试随之对齐）。
+- `webui.html`：识别设置新增「截图加速(MuMu)」下拉（off/auto/on，默认 off）与「MuMu 安装目录」输入框，
+  附说明段落；回显与 `onchange` 提交走既有 `set_config`。
+- WPF：`FaaProxy.SetConfigKeys` 加两键；`DailyPlan` 模型加两字段；`SettingsViewModel` 加
+  `ScreencapAccel`/`MumuPath` 属性与 `CommitMumuPath()`；`SettingsPage.xaml` 加两行控件（含 ToolTip）。
+
+### 验证
+
+- 新增 `tests/test_screencap_accel.py` **9 项**：默认/显式 off 返回空 config、非法值回落 off、
+  auto/on 探测不到时静默返回空、探测到时只含 `extras` 键、adb 路径反推 MuMu 根、手填路径优先。
+- Python 单测 **465 → 474 全 OK**；闸门全绿（配置键 40→42、面板键 ⊆ 白名单、WPF 42 键一致、
+  51 种步骤 / 480 处 / 未知 0、149 个 `.py` 通过）。
+- WPF：`dotnet build` **0 警告 0 错误**；`dotnet test` **78/78 通过**。
+- 本机实测三档输出：默认/off → `{}`；auto/on → 正确产出
+  `{"extras":{"mumu":{"enable":true,"path":"D:\\Program Files\\Netease\\MuMu","index":0}}}`；
+  手填错误路径时忽略并回落自动探测（仍成功找到 MuMu）。
+
+### 使用方式
+
+- **默认不改变任何行为**（`screencap_accel` 默认 `off`，走原 ADB 通道）。
+- 需要加速时：WebUI 右栏「识别设置 → 截图加速(MuMu)」选 `auto` 或 `on`，或在 WPF「设置 → 识别」切换，
+  然后**重启服务生效**（连接时读取配置）。
+- 预期收益：按 12-14 日志截图 1,004 次 × 492 ms ≈ 494 s，加速后约 18 s，**整轮约省 7.9 分钟（-21%）**。

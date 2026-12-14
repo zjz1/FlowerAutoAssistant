@@ -21,6 +21,8 @@ public sealed record DailyPlan(
     [property: JsonPropertyName("log_click_pos")] bool LogClickPos,
     [property: JsonPropertyName("use_cache_pos")] bool UseCachePos,
     [property: JsonPropertyName("ocr_threads")] int OcrThreads,
+    [property: JsonPropertyName("screencap_accel")] string ScreencapAccel = "off",
+    [property: JsonPropertyName("mumu_path")] string MumuPath = "",
     [property: JsonPropertyName("plant_rare_confirm")] bool PlantRareConfirm = true,
     [property: JsonPropertyName("plant_seed_name")] string? PlantSeedName = null,
     [property: JsonPropertyName("plant_seed_rare")] bool PlantSeedRare = false,

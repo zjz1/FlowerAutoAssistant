@@ -92,6 +92,9 @@ class OCREngine(
         # 最近一帧缓存: WebUI 预览在流程运行期直接复用引擎刚截的帧, 免去预览自己截图与引擎争抢 ADB
         self.last_frame: np.ndarray | None = None
         self.last_frame_ts: float = 0.0
+        # SC1(2026-12-14, P1 截图加速): 实际生效的截图通道(“extras”=MuMu 加速 / “adb”=原通道)。
+        # 空串 = 未探测(默认 off 或尚未连接); 仅连接后由首帧耗时判定写入, 供 [OCR统计] 追加显示。
+        self._shot_channel: str = ""
         # 「同画面未命中折叠」状态(见 _log_ocr_miss): 帧指纹+exact+区域 相同的连续未命中只打首条
         self._miss_sig: tuple | None = None
         self._miss_count = 0

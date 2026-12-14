@@ -47,5 +47,5 @@
 
 - `dist/` 是构建产物（不纳入任何提交）；需要新版本时在 `FAA.WpfGui\` 重新 build/publish。
 - `bin/`、`obj/`、`.vs/` 已从本包排除；本地构建后会重新生成。
-- 本包不含 `webui_app.py`（pywebview 外壳）；那是正式版独立入口，见 `_lab/ocr/refactor/`。
-- 历史版本（批 21/22）的 `native_ui/backend/` 已移除，避免与 `_lab/ocr/refactor/` 的后端重复。
+- 本包不含 `webui_app.py`（pywebview 外壳）；那是正式版独立入口，源码在仓库根 `webui_app.py`。
+- 历史版本（批 21/22）的 `native_ui/backend/` 已移除，避免与正式版后端重复。

@@ -33,4 +33,10 @@ public partial class SettingsPage : UserControl
             vm.OnThresholdEditingChanged(false);
         }
     }
+
+    /// <summary>SC1(2026-12-14): MuMu 路径失焦提交(同 ThreadsBox LostFocus 语义)。</summary>
+    private void OnMumuPathLostFocus(object sender, RoutedEventArgs e)
+    {
+        (DataContext as SettingsViewModel)?.CommitMumuPath();
+    }
 }

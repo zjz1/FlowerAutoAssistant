@@ -56,12 +56,74 @@ class _DeviceMixin:
         with _CONNECT_LOCK:
             return self._connect_locked()
 
+    # SC1(2026-12-14, P1 截图加速): MuMu 专用截图加速通道。
+    # 背景: 默认 ADB `screencap -p` 走 base64 管道, P0 实测 P50 538ms; MAA 的 EmulatorExtras
+    # (经 MuMu 的 external_renderer_ipc.dll 直接取帧) 实测 P50 18.3ms, 约 30x。
+    # 三条硬约束:
+    #   ① **绝不改 screencap_methods** —— 默认值 −57(0xC7) 的 bit6 已含 EmulatorExtras(64),
+    #      只加 config 即可让 MAA 的 speed_test 自选最快通道; 若只设 64 则 extras 失效时
+    #      ctrl.connected=True 但截图抛 RuntimeError(P0 实测, 静默硬失败)。
+    #   ② **默认 off** —— 用户 2026-12-14 要求保留原方案作备用、设置里可切换、默认走原方案。
+    #   ③ **探测失败必须静默回落** —— 找不到 DLL 就不传 extras 配置, 行为与改动前逐字节一致。
+    _MUMU_DLL_REL = "nx_main/sdk/external_renderer_ipc.dll"
+
+    def _resolve_mumu_root(self) -> str:
+        """定位 MuMu 安装根(含 nx_main/sdk/external_renderer_ipc.dll 的那一级)。
+
+        顺序: ① config 的 mumu_path(手工指定优先) → ② 从 adb_path 反推(adb 在 <root>/nx_main/ 下)
+              → ③ 常见安装位置。全部失败返回 ""(调用方据此不传 extras 配置)。
+        只做存在性判断, 不加载 DLL、不读内容 —— 探测本身零副作用。
+        """
+        cands: list[str] = []
+        manual = str(self.config.get("mumu_path") or "").strip()
+        if manual:
+            cands.append(manual)
+        adb_dir = Path(str(self.adb_path)).parent
+        if adb_dir.name.lower() == "nx_main":
+            cands.append(str(adb_dir.parent))
+        cands += [
+            r"D:\Program Files\Netease\MuMu",
+            r"C:\Program Files\Netease\MuMu",
+            r"D:\Netease\MuMu",
+        ]
+        for c in cands:
+            try:
+                if (Path(c) / self._MUMU_DLL_REL).is_file():
+                    return c
+            except OSError:
+                continue
+        return ""
+
+    def _screencap_config(self) -> dict:
+        """按 screencap_accel 生成 AdbController 的 config(不改 screencap_methods)。
+
+        off  -> {} (原方案; 与改动前逐字节等价)
+        auto -> 探测到 MuMu 根才返回 extras 配置, 否则 {} (静默回落原通道)
+        on   -> 同 auto, 但探测失败会打一行提示(便于排查"为什么没加速")
+        """
+        mode = str(self.config.get("screencap_accel") or "off").strip().lower()
+        if mode not in ("auto", "on"):
+            return {}
+        root = self._resolve_mumu_root()
+        if not root:
+            if mode == "on":
+                print("[截图加速] screencap_accel=on 但未找到 MuMu "
+                      f"(需存在 {self._MUMU_DLL_REL}); 本次走原 ADB 通道")
+            return {}
+        print(f"[截图加速] 启用 MuMu EmulatorExtras 截图加速 (root={root}); "
+              f"若该通道不可用 MAA 会自动回落 ADB")
+        return {"extras": {"mumu": {"enable": True, "path": root, "index": 0}}}
+
     def _connect_locked(self) -> bool:
         from maa.controller import AdbController
         from maa.toolkit import Toolkit
 
         Toolkit.init_option("./")
-        ctrl = AdbController(adb_path=self.adb_path, address=self.address)
+        # SC1: config 由 screencap_accel 决定; 默认 off -> {} -> 与原实现完全一致。
+        # ⚠ 不传 screencap_methods: 保持默认 −57(0xC7, bit6 已含 EmulatorExtras),
+        #   让 MAA speed_test 自选并在 extras 失效时自动回落 ADB。
+        ctrl = AdbController(adb_path=self.adb_path, address=self.address,
+                             config=self._screencap_config())
         ctrl.post_connection().wait()
         if not ctrl.connected:
             print("[错误] 连接失败")
@@ -79,8 +141,24 @@ class _DeviceMixin:
         #    展示与用户多分辨率适配决策; 读取失败时置 0, WebUI 回退显示工作区。
         self.screen_w = 0
         self.screen_h = 0
+        accel_mode = str(self.config.get("screencap_accel") or "off").strip().lower()
+        _accel_t0 = time.perf_counter()
         if self.screenshot() is not None:
+            first_ms = (time.perf_counter() - _accel_t0) * 1000
             print(f"[连接] 引擎工作区: {self.screen_w}x{self.screen_h}")
+            # SC1: 截图通道复核 —— P0 实测 extras ≈18ms / ADB ≈540ms, 用首帧耗时判别
+            # (MAA 无公开 API 暴露 speed_test 的选中项)。纯观测, 不改任何判定。
+            # 只有用户开了加速才输出, 默认 off 时日志零漂移。通道名落 _ocr_stat, 供
+            # [OCR统计] 末尾以「· 通道 xxx」追加(见 _ocr.py)。
+            if accel_mode in ("auto", "on"):
+                self._shot_channel = "extras" if first_ms < 100 else "adb"
+                st = getattr(self, "_ocr_stat", None)
+                if st is not None:
+                    st["shot_channel"] = self._shot_channel
+                got = "extras(加速)" if first_ms < 100 else "adb(原通道)"
+                print(f"[截图加速] 首帧 {first_ms:.0f}ms -> 实际通道={got}"
+                      + ("" if first_ms < 100 else
+                         "；extras 未生效, 已自动回落原通道, 功能不受影响"))
         else:
             print("[连接] 警告: 连接后首帧截图失败, 工作区尺寸留待下次截图时读取")
         self.display_w, self.display_h = 0, 0

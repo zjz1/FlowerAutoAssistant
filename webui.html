@@ -256,6 +256,19 @@
           <span class="lbl">OCR 方向分类</span>
           <label class="cfg-hint"><input type="checkbox" id="maa-cls-chk"> 启用</label>
         </div>
+        <div class="cfg-row">
+          <span class="lbl">截图加速(MuMu)</span>
+          <label class="cfg-hint"><select id="maa-shotaccel-sel" style="width:72px">
+            <option value="off">off(原方案)</option>
+            <option value="auto">auto</option>
+            <option value="on">on</option>
+          </select></label>
+        </div>
+        <div class="cfg-row">
+          <span class="lbl">MuMu 安装目录</span>
+          <label class="cfg-hint"><input type="text" id="maa-mumupath-input" style="width:260px"
+                 placeholder="留空=自动探测"> </label>
+        </div>
         <p class="maa-note"><b>两项默认关闭。</b>关闭时只认本次实时识别（OCR/模板/锚点/颜色），
           认不到就如实失败，绝不用知识库里的历史坐标盲点 —— 2026-10-03「切换账号」误登录正是回退历史坐标所致。
           「使用缓存位置」只管<b>自动学到的</b>历史坐标；流程里人工写死的兜底坐标仍生效。
@@ -267,7 +280,12 @@
           缺位/驱动缺失/拔卡）会<b>自动回退 cpu 并在日志如实记录</b>，绝不静默；<b>改后需重启服务生效</b>。
           「OCR 方向分类」为 RapidOCR 文字方向分类器（cls）开关（默认启用=与历史行为逐字节一致）；
           关闭后每个识别裁片少跑一次方向分类，但低分块可能恢复并接近 0.5 判定线 —— 是否默认关闭
-          以 det736 口径配对 A/B 数据为准（实验批次另行判定），<b>改后需重启服务生效</b>。</p>
+          以 det736 口径配对 A/B 数据为准（实验批次另行判定），<b>改后需重启服务生效</b>。
+          「截图加速(MuMu)」= MAA 的 EmulatorExtras 通道（经 MuMu 的 external_renderer_ipc.dll
+          直接取帧，实测单次截图 540ms → 18ms）。<b>默认 off = 沿用原 ADB 截图方案</b>；
+          auto = 探测到 MuMu 就用、探测失败静默回落原通道；on = 同 auto 但探测失败会打印提示。
+          该通道失效时 MAA 会自动回落 ADB，不会导致流程失败；<b>改后需重启服务生效</b>。
+          「MuMu 安装目录」留空=自动探测（从 adb 路径反推 + 常见安装位置），仅在加速非 off 时用到。</p>
       </div>
 
       <div class="maa-panel">
@@ -724,6 +742,10 @@ async function refreshMaa(){
     if (ocrprov && document.activeElement !== ocrprov) ocrprov.value = (d.ocr_execution_provider ?? "cpu");
     const uac = $("maa-cls-chk");
     if (uac && document.activeElement !== uac) uac.checked = !!(d.use_angle_cls ?? true);
+    const accel = $("maa-shotaccel-sel");
+    if (accel && document.activeElement !== accel) accel.value = (d.screencap_accel ?? "off");
+    const mpath = $("maa-mumupath-input");
+    if (mpath && document.activeElement !== mpath) mpath.value = (d.mumu_path ?? "");
     renderMaaTasks();
   }catch(e){}
 }
@@ -1010,6 +1032,20 @@ $("maa-cls-chk").onchange = async (ev)=>{
     use_angle_cls: ev.target.checked
   })});
 };
+// SC1(2026-12-14, P1 截图加速): MuMu EmulatorExtras 通道。默认 off=原 ADB 方案;
+// auto/on 走 MuMu external_renderer_ipc(实测 540ms -> 18ms), 失效时 MAA 自动回落 ADB。
+// 改后重启服务生效(连接时读取 config)。
+$("maa-shotaccel-sel").onchange = async (ev)=>{
+  await api("/api/set_config", {method:"POST", body:JSON.stringify({
+    screencap_accel: ev.target.value
+  })});
+};
+// SC1: MuMu 安装目录(留空=自动探测)。仅在 screencap_accel != off 时用到。
+$("maa-mumupath-input").addEventListener("change", async (ev)=>{
+  await api("/api/set_config", {method:"POST", body:JSON.stringify({
+    mumu_path: String(ev.target.value || "").trim()
+  })});
+});
 // 使用界面: 界面设置(关闭页面确认), 即时持久化
 $("ui-close-confirm-chk").onchange = async (ev)=>{
   confirmPageClose = ev.target.checked;

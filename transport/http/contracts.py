@@ -235,6 +235,8 @@ class DailyResponse(TypedDict):
     ocr_threads: int
     ocr_execution_provider: str
     use_angle_cls: bool
+    screencap_accel: str      # SC1: off/auto/on(默认 off=原 ADB 截图方案)
+    mumu_path: str            # SC1: MuMu 安装目录(空=自动探测)
     plant_rare_confirm: bool
     plant_harvest_allowed: List[str]
     plant_seed_name: str
