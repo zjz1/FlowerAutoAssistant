@@ -14,6 +14,13 @@
 
 ### Added
 
+- 截图加速（MuMu EmulatorExtras，2026-12-14，SC1 / 里程碑 119）：
+  - MAA 的 `EmulatorExtras` 通道经 MuMu 的 `external_renderer_ipc.dll` 直接取帧，P0 实测 200 次：ADB P50 538.2 ms → extras P50 **18.3 ms**（约 30×）。
+  - 新增 `screencap_accel`（`off`/`auto`/`on`，**默认 `off` = 保留原 ADB 方案**）与 `mumu_path`（留空=自动探测：配置 → adb 路径反推 → 常见安装位置）。
+  - 只给 `AdbController` 传 `config`，**不改 `screencap_methods`**（默认 `0xC7` 已含 bit6），让 MAA `speed_test` 自选最快通道；extras 失效时自动回落 ADB（只设 64 会导致「连接成功但截图必失败」的静默硬失败）。
+  - WebUI「识别设置 → 截图加速(MuMu)」与 WPF「设置 → 识别 → 截图加速(MuMu)」均可切换，**改后需重启服务生效**。
+  - 连接后按首帧耗时判定实际通道，`[OCR统计]` 按需追加 `· 通道 extras|adb`（默认 off 时日志零漂移）。
+  - 新增 `tests/test_screencap_accel.py` 9 项；单测 465→474；WPF build 0 警告 0 错误、test 78/78；闸门全绿。
 - 兜底运行 / 断线恢复（2026-12-08 离线部分 + 2026-12-09 实机弹窗校准）：
   - 新增 `ocr_engine/engine/_recover.py`：`RecoverRequired` + `RecoveryBudget`（单轮 2 次、单模块 1 次、间隔 ≥60s）。
   - 新增 `ocr_engine/engine/_progress.py`：任务级进度账本 `data/run_progress.json`（原子写；仅本轮自动恢复使用，不提供跨轮“继续未完成”）。

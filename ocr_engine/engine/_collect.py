@@ -356,7 +356,11 @@ class _CollectMixin:
         sx1, sy1, sx2, sy2 = (float(v) for v in swipe[:4])
         if not self.screen_h:
             self.screenshot()
-        direction = -1   # claim_scroll 结束时列表在底部: 先向上翻找目标行
+        # F2(2026-12-15): 找行方向可声明 —— 默认 -1(向上翻, 原行为: claim_scroll 结束时在列表底部)。
+        # 若本链执行时手账位于列表上段(如 daily.baobao 重开手账后), 向上翻会撞边空耗 max_rounds;
+        # start_direction=1 则先向下翻。仅显式设置的链生效, 既有流程零行为变化。
+        start_direction = int(step.get("start_direction", -1))
+        direction = 1 if start_direction > 0 else -1
         prev_sig = None
         for round_no in range(1, max_rounds + 1):
             self._check_stop()

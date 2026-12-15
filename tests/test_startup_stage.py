@@ -150,6 +150,32 @@ class StartupFlowShapeTests(unittest.TestCase):
         self.assertTrue(waits, "登录链缺少等待登录页的 wait_text")
         self.assertGreaterEqual(int(waits[0].get("timeout", 0)), 20)
 
+    def test_login_wait_keywords_include_login_variants(self):
+        """2026-12-15 F1: 登录链 wait_text 词表必须含 登录/登录其他账号。
+
+        依据: detect_startup_stage(_device.py)判 login 的证据=整块等值「登录」/「登录其他账号」
+        或含 ****; 12-14 日志登录页只有这两个词, 原词表导致 30 次探测全 MISS 白等 30s。
+        """
+        import json
+        from pathlib import Path
+        p = Path(__file__).resolve().parents[1] / "flows" / "flow_startup.json"
+        flow = json.loads(p.read_text(encoding="utf-8"))
+
+        def walk(seq):
+            for s in seq:
+                if isinstance(s, dict):
+                    yield s
+                    for k in ("then", "else"):
+                        if isinstance(s.get(k), list):
+                            yield from walk(s[k])
+
+        waits = [s for s in walk(flow["steps"])
+                 if s.get("type") == "wait_text" and s.get("exact") is True]
+        self.assertTrue(waits, "未找到登录链的 exact wait_text")
+        texts = waits[0].get("text") or []
+        self.assertIn("登录", texts)
+        self.assertIn("登录其他账号", texts)
+
 
 if __name__ == "__main__":
     unittest.main()

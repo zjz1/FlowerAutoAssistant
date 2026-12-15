@@ -5706,9 +5706,65 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
   `{"extras":{"mumu":{"enable":true,"path":"D:\\Program Files\\Netease\\MuMu","index":0}}}`；
   手填错误路径时忽略并回落自动探测（仍成功找到 MuMu）。
 
-### 使用方式
+- 使用方式
 
 - **默认不改变任何行为**（`screencap_accel` 默认 `off`，走原 ADB 通道）。
 - 需要加速时：WebUI 右栏「识别设置 → 截图加速(MuMu)」选 `auto` 或 `on`，或在 WPF「设置 → 识别」切换，
   然后**重启服务生效**（连接时读取配置）。
 - 预期收益：按 12-14 日志截图 1,004 次 × 492 ms ≈ 494 s，加速后约 18 s，**整轮约省 7.9 分钟（-21%）**。
+
+---
+
+## 2026-12-15 · 文档收口 + F1/F2 修复 + 模板观测（里程碑 120）
+
+> 主题：按 `docs/DEV_PLAN_20261215.md` 执行短期滚动计划。纯文档 + 流程缺陷修复 + 观测增强。
+
+### 文档收口（阶段 A）
+
+- `CHANGELOG.md`：`Unreleased · Added` 补 SC1（截图加速）条目。
+- `docs/API_CONTRACT.md`：`/api/daily` 示例补 `screencap_accel` / `mumu_path` 两字段与说明。
+- `docs/PROJECT_GUIDE.md`：状态行更新为 AS OF 2026-12-15、HEAD `9319918`、里程碑 119；
+  根目录白名单补 `_lab/` 与保留项 `config/` / `debug/` / `debug.log`。
+- `docs/DEV_PROMPT.md`：根目录白名单同步补 `_lab/` 与保留项说明。
+- `docs/RELEASE_PLAN_1.0.md`：单测数 465 → 474；`148 个 .py` → 149 个。
+- `_collab/inbox/zcode-developing/README.md`：平台硬化行状态改为 DONE · MERGED（里程碑 114）；
+  C 类项数 64 → 65（实际 C1–C65）。
+- `_dev/workbench/PERF_SCREENSHOT_OCR_20261214.md`：状态改为 P0/P1 已完成并提交。
+- 删除 `FAA_basis/.screenshots/`（空目录，仅空 `.tmp`）。
+- 新增 `_collab/inbox/zcode-developing/TASK_CLEANUP_20261215.md`（委托 zcode 清理
+  `_fake_layout/` + `_fake_layout_r2/`，约 345 MB；`_fake_r3` 保留），并在 README 加 PENDING 行。
+
+### F1 修复：startup 登录链词表
+
+- `flows/flow_startup.json` 登录链首步 `wait_text` 词表补 `登录` / `登录其他账号`（保留 `exact: true`）：
+  原词表缺这两个词，而 `detect_startup_stage` 判 login 的证据即此二者（整块等值）或含 `****`；
+  12-14 日志登录页只有 `登录`@754,393 / `登录其他账号`@754,479，原词表导致 30 次探测全 MISS、白等 30 s（约 100 s）。
+- `docs/FLOWS.md` §1 同步登录链入口等待词表说明。
+- `tests/test_startup_stage.py` 新增 `test_login_wait_keywords_include_login_variants`：断言 exact wait_text
+  词表含 `登录` 与 `登录其他账号`。
+
+### F2 修复：click_row_button 找行方向
+
+- `ocr_engine/engine/_collect.py` `click_row_button` 新增 `start_direction` 参数：
+  默认 `-1`（先向上翻，保既有行为）；显式设 `1` 则先向下翻。
+- `flows/flow_daily_task.json` `daily.baobao` 链的 `click_row_button` 加 `start_direction: 1` + `max_rounds: 12`：
+  该链在重开手账后执行、手账位于列表上段，原向上翻 5 轮撞边后只剩 2 轮向下、到不了目标行
+  （12-14 日志 8 轮未命中；采集留档第 5 轮确有「在花园中照顾小花宝一次 0/1」）。
+- `docs/FLOWS.md` §6 同步花宝链方向修订。
+- `tests/test_click_row_button_direction.py` 新增 3 项：缺省向上翻、start_direction=1 向下翻、
+  baobao 链含 start_direction=1 且 max_rounds>=10。
+
+### 模板耗时观测 + T6 标定
+
+- `ocr_engine/_stat.py` `_new_ocr_stat()` 追加 `tm_n` / `tm_t`（纯新增键）。
+- `ocr_engine/engine/_template.py`：`locate_template` / `locate_template_all` 加耗时观测包装，
+  原实现下沉为 `_locate_template_impl` / `_locate_template_all_impl`（匹配数学/判定不变）。
+- `ocr_engine/engine/_ocr.py` `_print_ocr_stat`：截图段后按需追加 `· 模板 N 次 Xs`（仅 `tm_n>0` 时输出）。
+- 新增 `_dev/dev_tools/calibrate/template_calibration.py`（离线只读）：按引擎同款协议逐帧取最高分，
+  输出 38 模板分数分布到 `_dev/workbench/template_calib_20261215.{json,md}`；运行中（16 分钟+，继续等待）。
+
+### 验证
+
+- Python 单测 **474 → 478 全 OK**（F1 +1、F2 +3）；闸门全绿（150 个 `.py` 通过；51 种步骤 / 480 处 / 未知 0）。
+- SC1 轻量复验：`off` 下 config 为空；`auto` 下探测到 MuMu 并启用 extras；30 帧实测 P50 **22.1 ms / P95 26.9 ms**。
+- 待补：T6 标定报告完成后回写；zcode 任务书回执后复核。

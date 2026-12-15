@@ -46,6 +46,8 @@ def _new_ocr_stat() -> dict:
         # 慢因之一, 此前 [OCR统计] 只有 OCR 各口径计时, OCR 慢 vs 截图慢无法分账。
         # screenshot()(engine/_device.py) 计时并入; 旧统计结构缺键由 .get 兼容。
         "shot_n": 0, "shot_t": 0.0,
+        # T6(2026-12-15): 模板匹配耗时观测(纯新增键, 既有键不动; locate_template/_all 写入)。
+        "tm_n": 0, "tm_t": 0.0,
         # V01-a(batch-11): TM_SQDIFF 低对比塌缩观测(纯新增键, 既有键不动; locate_template 写入,
         # _print_ocr_stat 仅在 tm_low_n 非零时追加 [模板观测] 汇总行 —— 常态零输出,
         # [OCR统计] 既有行文案/键序零漂移; 方案 [OCR统计] 键面白名单: V01-a 允许新增观测键)。

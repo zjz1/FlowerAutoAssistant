@@ -7,6 +7,8 @@ allowlist)。行为等价口径: 帧集回归 0 退化 + 闸门全绿 + import �
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 
 from pathlib import Path
@@ -47,22 +49,22 @@ class _TemplateMixin:
                         region_rel=None, scale_range=(0.7, 1.0),
                         metric: str = "sqdiff", return_score: bool = False, quiet: bool = False):
         """模板匹配定位: 在截图中查找与模板图最匹配的位置(多尺度缩放), 返回模板中心 Point。
-        借鉴 MAA TemplateMatch, 用于「纯图形(无文字)按钮」如花形关闭钮/折角切换钮等
-        颜色或文字难以唯一化的图形。template: 模板文件名(资源根 resource/template/<template>)。
-        region_rel: [x1,y1,x2,y2](0~1) 限定搜索区域提速/避干扰。最高分 < threshold 判未命中。
-        return_score(2026-10-24, P1-2 批1): True 时返回 `(Point, score)` —— 供关闭按钮候选
-        按分数比较/打印; False(默认) 行为与旧版逐字节一致。
-        尺度自适应(2026-10-03): 模板均从 1280x720 截图裁切, 引擎按 screen_w/1280 把 scale_range
-        整体缩放 —— 720p 下行为与旧版完全一致; 1080p 等更高分辨率自动等效放大搜索尺度
-        (实测 close_family 在 1080p 需 scale≈1.5, 旧版 0.7~1.0 全部漏检)。
-        metric(2026-10-03): "sqdiff"(默认, 与旧版一致) | "ccoeff"。可选能力, 本项目模板
-        (同源截图裁切)实测 sqdiff 即精确命中(里程碑77 七块新模板 源图 0.99+ / 异图 0.33~0.99
-        均低于各自阈值, 无假阳性; 早期引用的 b1_switch_down 已随登录页改版失效, 不再作证据);
-        ccoeff 保留给「模板与当前背景明暗相反」的场景(相关系数对亮度偏移不敏感)。
-        ⚠ 取分注意(2026-10-04 教训): TM_SQDIFF_NORMED 的结果图要取 minMaxLoc 的
-        minVal/minLoc 才是最佳命中, 误用 maxVal/maxLoc 会把最差点当成命中 ——
-        分析脚本与流程代码各踩过一次; 自测先怀疑自己的解包, 再下「假阳性」结论。
+
+        T6(2026-12-15): 新增耗时观测 tm_n/tm_t（纯观测，不改任何匹配数学/判定）。
         """
+        t0 = time.perf_counter()
+        result = self._locate_template_impl(template, img, threshold, region_rel,
+                                           scale_range, metric, return_score, quiet)
+        st = getattr(self, "_ocr_stat", None)
+        if st is not None:
+            st["tm_n"] = st.get("tm_n", 0) + 1
+            st["tm_t"] = st.get("tm_t", 0.0) + (time.perf_counter() - t0)
+        return result
+
+    def _locate_template_impl(self, template: str, img=None, threshold=0.8,
+                              region_rel=None, scale_range=(0.7, 1.0),
+                              metric: str = "sqdiff", return_score: bool = False, quiet: bool = False):
+        """原 locate_template 实现（T6 耗时观测的包装下，逻辑不变）。"""
         import cv2
         import numpy as np
         tpl_path = self._template_path(template)
@@ -144,11 +146,21 @@ class _TemplateMixin:
                             nms_gap_rel=0.05) -> "list[Point]":
         """模板匹配多命中: 一次匹配返回**所有**高于阈值的局部峰值点(跨尺度 NMS 去重)。
 
-        与 locate_template 的区别: 后者只返回最高分单点; 本方法用于「一屏多个同形图标」
-        的场景(如好友列表多个可采粉角标), 避免调用方逐带扫描重复做多尺度全图匹配(极大提速)。
-        region_rel/scale_range 语义同 locate_template; 尺度同样按 screen_w/1280 自适应(见彼处注)。
-        nms_gap_rel: 峰值去重半径(相对截图宽高), 多尺度会重复命中同一目标, 按此合并。
+        T6(2026-12-15): 新增耗时观测 tm_n/tm_t（纯观测，不改任何匹配数学/判定）。
         """
+        t0 = time.perf_counter()
+        result = self._locate_template_all_impl(template, img, threshold, region_rel,
+                                               scale_range, nms_gap_rel)
+        st = getattr(self, "_ocr_stat", None)
+        if st is not None:
+            st["tm_n"] = st.get("tm_n", 0) + 1
+            st["tm_t"] = st.get("tm_t", 0.0) + (time.perf_counter() - t0)
+        return result
+
+    def _locate_template_all_impl(self, template: str, img=None, threshold=0.8,
+                                  region_rel=None, scale_range=(0.7, 1.0),
+                                  nms_gap_rel=0.05) -> "list[Point]":
+        """原 locate_template_all 实现（T6 耗时观测的包装下，逻辑不变）。"""
         import cv2
         import numpy as np
         tpl_path = self._template_path(template)

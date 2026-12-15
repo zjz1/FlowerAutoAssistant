@@ -224,6 +224,9 @@
                                 "前往"
                             ],
                             "delay": 2.5,
+                            "start_direction": 1,
+                            "max_rounds": 12,
+                            "_note": "F2(2026-12-15): 本链在重开手账后执行, 手账位于列表上段, 而 click_row_button 默认先向上翻; 12-14 日志 8 轮未命中(上翻撞边后只剩 2 轮下翻, 目标行未达)。加 start_direction=1(先向下翻)+ max_rounds=12(与 claim_scroll 同口径), 使其首轮即可向下命中。",
                             "required": true
                         },
                         {

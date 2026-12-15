@@ -38,9 +38,9 @@
   - WPF 原生 UI 主路径可用，WebUI 备用/调试可用。
 - 用户确认**功能冻结**：发布准备期间只修 bug 和发布工程，不加游戏功能。
 - 当前未提交修复已提交；基线全绿：
-  - Python 离线单测 **465 通过**（`python -m unittest discover -s tests -q`）；
+  - Python 离线单测 **474 通过**（`python -m unittest discover -s tests -q`）；
   - WPF 测试 **78/78**（`dotnet test FAA.WpfGui.Tests`）；
-  - `check_project.py --with-tests` 全绿（148 个 `.py` 语法校验、51 种步骤类型、离线测试 OK）。
+  - `check_project.py --with-tests` 全绿（149 个 `.py` 语法校验、51 种步骤类型、离线测试 OK）。
 
 ### 1.2 退出条件（允许发布 1.0）
 
@@ -72,7 +72,7 @@
 | # | 项目 | 1.0 要求 | 交付/验收 | 阶段 |
 |---|---|---|---|---|
 | 1 | 后端可分发打包 | **1.0 必须** | PyInstaller one-folder（含 OCR 模型/flows/模板策略产物）；干净 VM 不装 `.venv` 可启动 `/api/health=faa` | Phase 2 |
-| 2 | GitHub Actions CI | **1.0 必须** | windows-latest：Python 465 项离线单测 + `check_project` + WPF build/test；PR 全绿 | Phase 2 |
+| 2 | GitHub Actions CI | **1.0 必须** | windows-latest：Python 474 项离线单测 + `check_project` + WPF build/test；PR 全绿 | Phase 2 |
 | 3 | Release 工作流 | **1.0 必须** | 手动 `workflow_dispatch` 干跑：产 zip + SHA256；发布前不建版本 tag | Phase 2 |
 | 4 | 许可证与第三方合规 | **1.0 必须** | MIT + LGPL-3.0 处理；`THIRD_PARTY_NOTICES.md`；maafw 源码链接/可替换说明；G1 记录 | Phase 1 |
 | 5 | 模板/截图版权策略 | **1.0 必须** | 按方案 B 保留 38 个模板；补 `ASSETS.md`（来源/用途/版权归属）、README 免责声明、MIT 例外、下架机制；G2 风险接受记录 | Phase 1 |
@@ -103,7 +103,7 @@
 
 - 提交当前未提交修复（升级弹窗、重启后端、PROGRESS 等）。
 - 建发布准备分支（建议 `release/prep`，不带版本号）。
-- 跑基线：Python 465 项离线单测、WPF 78/78、`check_project.py --with-tests` 全绿。
+- 跑基线：Python 474 项离线单测、WPF 78/78、`check_project.py --with-tests` 全绿。
 - 新建 `CHANGELOG.md`，只写 `Unreleased`，按里程碑记录；不建 0.x tag。
 - 确认功能冻结清单。
 

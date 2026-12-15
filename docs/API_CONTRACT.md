@@ -114,12 +114,16 @@
   "ocr_threads": 2,
   "ocr_execution_provider": "cpu",
   "use_angle_cls": true,
+  "screencap_accel": "off",
+  "mumu_path": "",
   "plant_rare_confirm": true,
   "plant_harvest_allowed": ["白色桃花", "粉色桃花"],
   "plant_seed_name": "白色桃花",
   "plant_seed_rare": false
 }
 ```
+
+`screencap_accel`（`off`/`auto`/`on`）为 MuMu 截图加速开关，**默认 `off` = 原 ADB 截图方案**；`auto` 探测失败静默回落，`on` 失败打印提示；改后需重启服务生效（连接时读取）。`mumu_path` 为 MuMu 安装目录，留空自动探测（仅 `screencap_accel != off` 时使用）。
 
 `plant_harvest_allowed` 仅由 WPF 种植模块面板编辑；无 `meta`，不进 WebUI ⚙ 面板。
 
