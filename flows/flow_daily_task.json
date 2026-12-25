@@ -7,7 +7,8 @@
             "_note": "===== ① 开手账: 领取已完成任务 + 采集(claim_scroll 一趟完成) ====="
         },
         {
-            "type": "ensure_home"
+            "type": "ensure_home",
+            "mode": "garden_fallback"
         },
         {
             "type": "ensure_menu",
@@ -156,6 +157,7 @@
                         },
                         {
                             "type": "ensure_home",
+                            "mode": "garden_fallback",
                             "delay": 1.0
                         }
                     ],
@@ -1120,6 +1122,7 @@
                                         },
                                         {
                                             "type": "ensure_home",
+                                            "mode": "garden_fallback",
                                             "delay": 1.0
                                         }
                                     ],
@@ -1170,7 +1173,8 @@
             "seconds": 2.0
         },
         {
-            "type": "ensure_home"
+            "type": "ensure_home",
+            "mode": "garden_fallback"
         },
         {
             "_note": "===== ②判断未完成 + ③完成剩余任务(社区点赞, 2026-10-12 自社交 4.3 迁入) ====="
@@ -1203,7 +1207,8 @@
             "else": []
         },
         {
-            "type": "ensure_home"
+            "type": "ensure_home",
+            "mode": "garden_fallback"
         },
         {
             "_note": "===== ④ 再开手账: 领取新完成任务的奖励 + 二次采集留档 ====="
@@ -1294,7 +1299,8 @@
             "seconds": 2.0
         },
         {
-            "type": "ensure_home"
+            "type": "ensure_home",
+            "mode": "garden_fallback"
         },
         {
             "type": "if_collected",

@@ -431,6 +431,81 @@ def _ensure_home_walk(eng: EnginePort):
     return ok
 
 
+def _daily_close_candidates(eng: EnginePort, img):
+    """daily 兜底回归的关闭候选链(D22): 按顺序试, 返回**实际点了**的候选说明; 一个都没点返回 None。
+
+    只用关闭类候选, **不盲点、不用 back、不做导航**:
+      ① 锚点档(须 OCR 读到面板标题才动作, 花园/横幅画面天然零动作);
+      ② 右上角模板档(命中后须过粉色一致性校验, 无候选如实返回 False, 不盲点);
+      ③ 已知 ✕ 模板(shell_close / delegate_close / friendlist_exit, 各带 region 与阈值)。
+    """
+    if eng.close_dialog(only_types=["anchor_color"]):
+        return "锚点关闭档(读到面板标题)"
+    if click_top_right_close(eng):
+        return "右上角关闭模板档"
+    for tpl, th, region in ((TPL_SHELL_CLOSE, SHELL_CLOSE_TH, SHELL_CLOSE_REGION),
+                            (TPL_DELEGATE_CLOSE, DELEGATE_CLOSE_TH, DELEGATE_CLOSE_REGION),
+                            (TPL_FRIENDLIST_EXIT, FRIENDLIST_EXIT_TH, FRIENDLIST_EXIT_REGION)):
+        pt = eng.locate_template(tpl, img=img, threshold=th, region_rel=region)
+        if pt is None:
+            continue
+        print(f"  [daily归位] 关闭模板 {tpl} 命中 ({pt.x},{pt.y}) -> 点击")
+        eng.click_abs(pt.x, pt.y)
+        return f"关闭模板 {tpl}"
+    return None
+
+
+def ensure_garden_fallback(eng: EnginePort, rounds: int = 4) -> bool:
+    """daily 专用兜底回归(D22, 2026-12-25 用户裁定): 轮询点击可能的关闭按钮并探测是否在花园内。
+
+    与 `ensure_home` 的区别(硬约束):
+      - 成功判据 = `in_garden`(**自己 / 好友花园同等**), 不要求 at_home_main;
+      - **不做导航**(不点回家 / 不点离开 / 不点服装页签), 只关挡路的面板与弹窗;
+      - 失败**不**登记 note_home_recover_failed -> 不触发编排层短路 / 环境恢复 / 重跑;
+      - 只用关闭类候选(见 _daily_close_candidates), 不盲点、不用 back;
+      - 每次点击后 wait_screen_change 复核, 连续 2 次无变化即如实放弃。
+    """
+    stale = 0
+    for _ in range(max(1, int(rounds))):
+        if stop_requested():
+            return False
+        img = eng.screenshot()
+        if img is None:
+            return False
+        if in_garden(eng, img):
+            print("  [daily归位] 已在花园内(自己/好友均可) -> ok")
+            eng.set_scene("家园主界面")
+            return True
+        clear = getattr(eng, "clear_blockers", None)
+        if callable(clear):
+            handled = clear(img=img)
+            if handled:
+                print("  [daily归位] 已处理阻断层: "
+                      + ", ".join(str(x.get("id")) for x in handled))
+                stale = 0
+                continue
+        what = _daily_close_candidates(eng, img)
+        if what is None:
+            print("  [daily归位] 本轮无可用关闭候选(不盲点), 如实计一次无变化")
+            stale += 1
+        else:
+            print(f"  [daily归位] 已执行 {what}, 复核画面变化")
+            if wait_screen_change(eng, img, desc="daily归位关闭动作"):
+                stale = 0
+                continue
+            stale += 1
+        if stale >= 2:
+            print("  [daily归位] 连续 2 个关闭动作画面均无变化, 如实放弃(不判失败/不升级恢复)")
+            save_escape_evidence(eng, "daily_garden_fallback")
+            return False
+    ok = in_garden(eng)
+    if ok:
+        eng.set_scene("家园主界面")
+    else:
+        print("  [daily归位] 轮数用尽仍未进入花园(如实记录, 不判失败/不升级恢复)")
+    return ok
+
+
 def leave_garden(eng: EnginePort):
     """离开好友花园回到自己家园。失败路径与 ensure_home 共用。
 

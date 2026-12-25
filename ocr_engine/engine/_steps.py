@@ -505,6 +505,16 @@ class _StepHandlersMixin:
 
     # E06: 原 run_step `elif s_type == "ensure_home"` 分支体原文(快照行 3960-3965)
     def _step_ensure_home(self, step, kws, pad, indent):
+        if str(step.get("mode") or "") == "garden_fallback":
+            # D22(2026-12-25 用户裁定): daily 专用兜底回归 —— 判据放宽到「在家园即可」
+            # (自己 / 好友花园同等), 只关挡路面板/弹窗、不做导航; 失败如实打印但**不**
+            # report_failure / 不登记归位失败位 / 不累计环境失败(不升级恢复、不重跑、不短路)。
+            from pollin import ensure_garden_fallback
+            ok = ensure_garden_fallback(self, rounds=int(step.get("rounds", 4)))
+            print(f"{pad}[daily归位] 兜底回归 -> "
+                  f"{'ok' if ok else '未进入花园(如实记录, 不判失败)'}")
+            time.sleep(step.get("delay", 0.5))
+            return
         from pollin import ensure_home
         ok = ensure_home(self)
         print(f"{pad}[ensure_home] 归位到自己家园 -> {'ok' if ok else 'fail'}")

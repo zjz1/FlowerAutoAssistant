@@ -80,7 +80,9 @@ class _OrchestrateMixin:
         # → 该模块短路记 fail(report_failure 照发, 不掩盖失败), 不再每模块重复烧 4 轮归位
         # (2026-11-07 日志 1180 行起: 同一卡死画面连累 energy/claim/daily 各跑 4 轮空转)。
         # 不改引擎判定语义(方案红线); 状态位按轮重置(run_daily 入口)。
-        if self._home_recover_failed:
+        # D22(2026-12-25 用户裁定): daily 不考虑归位问题 —— 跳过本短路分支, 不因前序模块的
+        # 归位失败位而短路 daily(其归位改走 ensure_garden_fallback, 见 _step_ensure_home)。
+        if self._home_recover_failed and str(mid) != "daily":
             from pollin import at_home_main   # 函数内延迟导入(循环依赖, 同 _step_ensure_home)
             img0 = self.screenshot()
             if img0 is not None and at_home_main(self, img0):
@@ -236,7 +238,9 @@ class _OrchestrateMixin:
         短路记 fail，导致后续模块全部跳过且不重启。这里统一升级为 home_unreachable，
         交 _recover_game 强制重启游戏客户端后重跑本模块（检查点跳过已完成任务）。
         """
-        if res != "recover" and getattr(self, "_home_recover_failed", False):
+        # D22(2026-12-25 用户裁定): daily 不因归位失败升级环境恢复(不重启客户端 / 不重跑)。
+        if (res != "recover" and getattr(self, "_home_recover_failed", False)
+                and str(mid) != "daily"):
             print(f"[恢复] 模块 {mid} 归位失败(_home_recover_failed) -> 升级环境恢复")
             self._last_recover_reason = RecoverRequired(
                 "home_unreachable", f"模块 {mid} 内 ensure_home 未回到主线")
@@ -337,7 +341,14 @@ class _OrchestrateMixin:
                   f"缓存命中 {t['hit_n']} 次 · 直调 {t['direct_n']} 次 {t['direct_t']:.2f}s"
                   # P1(2026-11-10): 末尾追加 split 子类观测(拆宽/精识), 既有字段顺序与名字不变。
                   f" · 拆宽 {t.get('split_wide_n', 0)} 次 {t.get('split_wide_t', 0.0):.2f}s"
-                  f" · 精识 {t.get('refine_n', 0)} 次 {t.get('refine_t', 0.0):.2f}s")
+                  f" · 精识 {t.get('refine_n', 0)} 次 {t.get('refine_t', 0.0):.2f}s"
+                  # SC1/T6(2026-12-25): 整轮口径补 截图 / 模板 / 通道(与模块级 [OCR统计] 对齐;
+                  # _stat_add 已累加 shot_n/shot_t/tm_n/tm_t, 此处仅补打印, 零判定变化)。
+                  f" · 截图 {t.get('shot_n', 0)} 次 {t.get('shot_t', 0.0):.2f}s"
+                  + (f" · 模板 {t.get('tm_n', 0)} 次 {t.get('tm_t', 0.0):.2f}s"
+                     if t.get("tm_n", 0) > 0 else "")
+                  + (f" · 通道 {self._shot_channel}"
+                     if getattr(self, "_shot_channel", "") else ""))
             by = t.get("by_src") or {}
 
             def _tot(kind, limit=8):

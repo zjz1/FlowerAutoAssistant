@@ -1210,6 +1210,18 @@
 
 > **`ensure_home` 步骤（2026-10-02 里程碑 68 新增）**：调 `pollin.ensure_home(eng)`，确保回到自己家园主界面；
 > 失败时 `report_failure` 如实报出（不假装成功）。用于「模块开头必须先在家园」的场景（如 §7 领取奖励）。
+>
+> **`ensure_home` 的 daily 兜底模式（D22，2026-12-25 用户裁定）**：`flow_daily_task.json` 全部 `ensure_home`
+> 步骤加 `"mode": "garden_fallback"` → 改走 `pollin.ensure_garden_fallback(eng)`：
+> 判据放宽到「**在家园即可**」（`in_garden`，自己 / 好友花园同等，其它判据一律不考虑）；
+> 归位改为**兜底性回归** —— 每轮截图 → 在花园即成功 → 否则 `clear_blockers` → 关闭候选（锚点档 /
+> 右上角模板档 / 已知 ✕ 模板 `shell_close` · `delegate_close` · `friendlist_exit`）→ `wait_screen_change` 复核，
+> 连续 2 次无变化即如实放弃；**不做导航**（不点回家 / 离开 / 服装页签）、**不盲点**、**不用 back**。
+> 失败如实打印但**不** `report_failure`、**不**登记归位失败位、**不**累计环境失败 —— 即 daily 归位失败
+> **不升级环境恢复、不重跑、不短路**（`run_module` 入口轻验与 `_upgrade_home_recovery` 均豁免 daily）。
+> **不改 `at_home_main` / `ensure_home` 全局语义**，其它模块门控零变化。
+> 背景：12-25 实机 daily 失败根因 = `at_home_main` 要求「不在任何花园」，而兜底动作「点击回家」把人送进
+> 自己家园 → 判据恒假 → 归位失败 → 短路 + 重启客户端（约 8 分钟）。
 
 > **功能失败上报 / WebUI 弹窗（2026-10-02 里程碑 68）**：引擎新增模块级失败登记 `report_failure(module, detail)`
 > （打印 `[失败] [模块] 详情` → 一眼可在日志搜到，同时进内存清单）。已埋点：`wait_text`/`wait_text_gone` 超时、
