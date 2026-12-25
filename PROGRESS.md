@@ -5852,3 +5852,41 @@ WPF 壳已有同样处理），管道/重定向下每行日志实时可见；不
 - **用户裁定（2026-12-25）**：daily 判据放宽到「在家园即可」（自己 / 好友花园同等），其它判据一律不考虑；
   daily 归位改为**兜底性回归**——轮询点击可能的关闭按钮并探测是否在花园内，不做导航；
   失败如实记录但**不升级环境恢复、不重跑、不短路**；**不改 `at_home_main` / `ensure_home` 全局语义**。
+
+---
+
+## 2026-12-25 · daily 归位兜底回归（D22）+ 整轮观测补齐（里程碑 122）
+
+> 主题：按用户裁定实施 D22 —— daily 判据放宽到「在家园即可」、归位改为兜底性回归；并补齐整轮统计口径。
+
+### daily 归位兜底回归（D22）
+
+- `pollin/navigation.py` 新增 `ensure_garden_fallback(eng, rounds=4)` 与 `_daily_close_candidates(eng, img)`：
+  每轮截图 → `in_garden` 命中即成功（**自己 / 好友花园同等**）→ 否则 `clear_blockers` → 关闭候选
+  （锚点档 `close_dialog(only_types=["anchor_color"])` → 右上角模板档 `click_top_right_close`
+  → 已知 ✕ 模板 `shell_close` / `delegate_close` / `friendlist_exit`）→ `wait_screen_change` 复核；
+  连续 2 次无变化即如实放弃。**不做导航、不盲点、不用 back**；失败**不**登记 `note_home_recover_failed`。
+- `ocr_engine/engine/_steps.py` `_step_ensure_home` 新增 `mode="garden_fallback"` 分支：
+  失败**不** `report_failure`、**不** `guard_recover_blockers`、**不** `_note_env_failure`（不升级恢复）。
+- `flows/flow_daily_task.json`：全部 6 处 `ensure_home` 步骤加 `"mode": "garden_fallback"`。
+- `ocr_engine/engine/_orchestrate.py`：`run_module` 入口轻验与 `_upgrade_home_recovery` 均豁免 `daily`
+  （不短路、不升级环境恢复、不重跑）。
+- **未改** `at_home_main` / `ensure_home` 全局语义 —— startup / plant / social / energy / claim 门控零变化。
+
+### 整轮观测补齐
+
+- `[OCR统计] 整轮` 行补 **截图 / 模板 / 通道** 三字段（`_stat_add` 早已累加 `shot_n` / `shot_t` / `tm_n` / `tm_t`，
+  仅打印格式缺失；通道读引擎实例字段 `self._shot_channel`）。里程碑 121 的整轮截图/模板数据即手工加总模块行所得。
+
+### 验证
+
+- 新增 `tests/test_daily_garden_fallback.py` **9 项**：在花园即成功 / 关闭候选后进花园 /
+  无候选连续 2 次如实放弃且零点击 / 轮数用尽如实 False / 兜底模式不记失败不升级 / 默认模式行为不变 /
+  daily 不升级恢复而其它模块照旧 / daily 全部 `ensure_home` 带 `mode`。
+- Python 单测 **478 → 487 全 OK**；闸门全绿（唯一 WARN：`dotnet` 不在 PATH，既有）。
+- 提交 `c1a7bbc`（6 文件 +293 −7）；**未推送**。
+
+### 待补
+
+- 下一轮实机验收：daily 不再因归位短路 / 重启客户端；整轮日志可直接读出截图 / 模板 / 通道；
+  **好友花园起跑时 daily 各链行为待确认**（用户已裁定好友花园也算，不阻塞）。
