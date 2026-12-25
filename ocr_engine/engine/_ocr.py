@@ -432,8 +432,11 @@ class _OcrMixin:
               # Q04(batch-05, 2026-11-14): 末尾追加截图观测(纯新增, 既有字段不动) ——
               # OCR 慢 vs 截图慢分账(输入管道是主要慢因之一); .get 兼容缺键旧结构。
               # SC1(2026-12-14): 再追加截图通道(仅当加速开启且通道已判定时附加, 默认 off 零漂移)。
+              # 2026-12-25 修正: 通道在连接时写进 _ocr_stat, 但每个模块开头 _orchestrate 会用
+              # _new_ocr_stat() 重建统计, 把该键冲掉 -> 本行恒不输出。改读引擎实例字段
+              # self._shot_channel(连接时赋值, 不随模块重置); 默认 off 时为 "" 仍零漂移。
               f" · 截图 {st.get('shot_n', 0)} 次 {st.get('shot_t', 0.0):.2f}s"
-              + (f" · 通道 {st['shot_channel']}" if st.get("shot_channel") else "")
+              + (f" · 通道 {self._shot_channel}" if getattr(self, "_shot_channel", "") else "")
               # T6(2026-12-15): 模板匹配耗时观测(纯新增, 既有字段不动; tm_n>0 才输出)。
               + (f" · 模板 {st.get('tm_n', 0)} 次 {st.get('tm_t', 0.0):.2f}s" if st.get("tm_n", 0) > 0 else ""))
         by = st.get("by_src") or {}
